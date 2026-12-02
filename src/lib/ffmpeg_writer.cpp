@@ -72,6 +72,10 @@ int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progr
 		args << "-start_number" << QString::number(first);
 	args << "-i" << filepattern;
 	args << "-vcodec" << m_vcodec;
+	if (QString(m_vcodec).startsWith("libx26")) {
+		// From RGB input, x264/x265 would pick 4:4:4, which most players cannot play.
+		args << "-pix_fmt" << "yuv420p";
+	}
 	args << "-s" << QString("%1x%2").arg(QString::number(mWidth), QString::number(mHeight));
 	args << m_filename;
    

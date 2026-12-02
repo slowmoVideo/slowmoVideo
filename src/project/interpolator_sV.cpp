@@ -12,7 +12,9 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
         throw InterpolationError(QObject::tr("Requested frame %1: Not within valid range. (%2 frames)")
                                  .arg(frame).arg(pr->frameSource()->framesCount()));
     }
-    if (frame-floor(frame) > MIN_FRAME_DIST) {
+    // A position within MIN_FRAME_DIST of a whole frame (on either side, e.g. 14.99999
+    // from rounding) is that frame. Interpolating it would compute flow for nothing.
+    if (qAbs(frame - qRound(frame)) > MIN_FRAME_DIST) {
         
         QImage left = pr->frameSource()->frameAt(floor(frame), prefs.size);
         QImage right = pr->frameSource()->frameAt(floor(frame)+1, prefs.size);
@@ -118,6 +120,6 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
         return out;
     } else {
         qDebug() << "No interpolation necessary.";
-        return pr->frameSource()->frameAt(floor(frame), prefs.size);
+        return pr->frameSource()->frameAt(qRound(frame), prefs.size);
     }
 }

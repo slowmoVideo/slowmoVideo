@@ -24,6 +24,12 @@ First usability fixes from the walkthrough in spec 003:
 * Changed: The rendering dialog opens on its first tab
 * Changed: Preferences no longer mark the optional V3D flowBuilder path as an error when it is empty, and explain why OpenCL is unavailable (#193)
 
+Fixes from the second walkthrough (spec 003):
+
+* Fixed: H.264/HEVC output was encoded as 4:4:4, which many players cannot play; it is now 4:2:0
+* Changed: New projects from sources above 60 fps (high-frame-rate footage for slow motion) render at 30 fps
+* Fixed: Frames that fall on a source frame (e.g. 12.5 % speed of 200 fps footage at 25 fps) were sometimes interpolated due to rounding, which computed optical flow for nothing
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

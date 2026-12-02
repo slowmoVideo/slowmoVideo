@@ -73,11 +73,13 @@ Project_sV* NewProjectDialog::buildProject() noexcept(false)
     }
     project->loadFrameSource(frameSource);
 
-    // Render and canvas frame rate default to the source frame rate (instead of 24 fps)
+    // Render and canvas frame rate default to the source frame rate (instead of 24 fps).
+    // High-frame-rate footage (e.g. 200 fps) is meant for slow motion, so it defaults to 30 fps.
     const Fps_sV *sourceFps = frameSource->fps();
     if (sourceFps != nullptr && sourceFps->fps() > 0) {
-        project->preferences()->renderFPS() = *sourceFps;
-        project->preferences()->canvas_xAxisFPS() = *sourceFps;
+        const Fps_sV outputFps = sourceFps->fps() > 60 ? Fps_sV(30, 1) : *sourceFps;
+        project->preferences()->renderFPS() = outputFps;
+        project->preferences()->canvas_xAxisFPS() = outputFps;
     }
 
     m_settings.setValue("directories/lastProjectDir", ui->projectDir->text());
