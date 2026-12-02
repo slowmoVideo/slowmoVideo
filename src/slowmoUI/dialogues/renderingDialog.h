@@ -13,6 +13,8 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QDialog>
 
+class QCheckBox;
+
 namespace Ui {
     class RenderingDialog;
 }
@@ -39,6 +41,7 @@ public slots:
     bool slotValidate();
 
 private:
+    QCheckBox *m_skipExisting; ///< Image sequence: keep existing frames (#47)
     Ui::RenderingDialog *ui;
 
     Project_sV *m_project;

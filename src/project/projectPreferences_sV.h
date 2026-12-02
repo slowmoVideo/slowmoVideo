@@ -15,6 +15,8 @@ public:
     QPointF& viewport_secRes();
 
     Fps_sV& canvas_xAxisFPS();
+    /// Snap nodes and tags to output/source frames (on for new and for old projects)
+    bool& snapToFrames();
 
     // Rendering
     QString& renderSectionMode();
@@ -29,6 +31,8 @@ public:
     QString& renderTarget();
     QString& imagesOutputDir();
     QString& imagesFilenamePattern();
+    /// Image sequence: do not render frames whose file already exists (#47)
+    bool& imagesSkipExisting();
     QString& videoFilename();
     QString& videoCodec();
 
@@ -41,6 +45,7 @@ private:
     QPointF m_viewport_secRes;
 
     Fps_sV m_canvas_xAxisFPS;
+    bool m_snapToFrames;
 
     QString m_renderSectionMode;
     QString m_renderStartTag;
@@ -55,6 +60,7 @@ private:
 	
     QString m_imagesOutputDir;
     QString m_imagesFilenamePattern;
+    bool m_imagesSkipExisting;
     QString m_videoFilename;
     QString m_vcodec;
 

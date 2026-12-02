@@ -11,6 +11,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "config.h"
 
 #include "renderingDialog.h"
+#include <QCheckBox>
 #include "ui_renderingDialog.h"
 
 #include "lib/defs_sV.hpp"
@@ -118,6 +119,12 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->videoOutputFile->setText(m_project->preferences()->videoFilename());
     ui->vcodec->setText(m_project->preferences()->videoCodec());
 
+    m_skipExisting = new QCheckBox(tr("Skip existing frames"), ui->groupImages);
+    m_skipExisting->setToolTip(tr("Do not render frames whose image file already exists, e.g. to "
+                                  "continue an interrupted render. Delete the files to render them again."));
+    m_skipExisting->setChecked(m_project->preferences()->imagesSkipExisting());
+    ui->groupImages->layout()->addWidget(m_skipExisting);
+
     // FPS
     QString fps = QVariant(m_project->preferences()->renderFPS().fps()).toString();
     if (ui->cbFps->findText(fps) < 0 && fps.toFloat() > 0) {
@@ -215,6 +222,7 @@ RenderTask_sV* RenderingDialog::buildTask()
         ImagesRenderTarget_sV *renderTarget = new ImagesRenderTarget_sV(task);
         renderTarget->setFilenamePattern(imagesFilenamePattern);
         renderTarget->setTargetDir(imagesOutputDir);
+        renderTarget->setSkipExisting(m_skipExisting->isChecked());
         task->setRenderTarget(renderTarget);
     } else if (ui->radioVideo->isChecked()) {
         exportVideoRenderTarget *renderTarget = new exportVideoRenderTarget(task);
@@ -377,6 +385,7 @@ void RenderingDialog::slotSaveSettings()
     m_project->preferences()->renderSectionMode() = mode;
     m_project->preferences()->imagesOutputDir() = imagesOutputDir;
     m_project->preferences()->imagesFilenamePattern() = imagesFilenamePattern;
+    m_project->preferences()->imagesSkipExisting() = m_skipExisting->isChecked();
     m_project->preferences()->videoFilename() = ui->videoOutputFile->text();
     m_project->preferences()->videoCodec() = ui->vcodec->text();
     m_project->preferences()->renderInterpolationType() = interpolation;
@@ -490,7 +499,10 @@ void RenderingDialog::slotBrowseImagesDir()
     dialog.setAcceptMode(QFileDialog::AcceptOpen);
     dialog.setFileMode(QFileDialog::Directory);
     dialog.setOption(QFileDialog::ShowDirsOnly, true);
-    dialog.setDirectory(ui->imagesOutputDir->text());
+    // Open in the current output folder, or the nearest one that exists
+    QDir dir(ui->imagesOutputDir->text());
+    while (!dir.exists() && dir.cdUp()) {}
+    dialog.setDirectory(dir.absolutePath());
     if (dialog.exec() == QDialog::Accepted) {
         ui->imagesOutputDir->setText(dialog.selectedFiles().at(0));
     }
@@ -501,7 +513,10 @@ void RenderingDialog::slotBrowseVideoFile()
     QFileDialog dialog(this, tr("Output video file"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setFileMode(QFileDialog::AnyFile);
-    dialog.setDirectory(QFileInfo(ui->videoOutputFile->text()).absolutePath());
+    // Open in the folder of the current output file, with its name selected
+    const QFileInfo current(ui->videoOutputFile->text());
+    dialog.setDirectory(current.absolutePath());
+    dialog.selectFile(current.fileName());
     if (dialog.exec() == QDialog::Accepted) {
         ui->videoOutputFile->setText(dialog.selectedFiles().at(0));
     }

@@ -82,7 +82,19 @@ Project_sV* NewProjectDialog::buildProject() noexcept(false)
         project->preferences()->canvas_xAxisFPS() = outputFps;
     }
 
-    m_settings.setValue("directories/lastProjectDir", ui->projectDir->text());
+    // Default outputs are named after the project, next to the project file, so that
+    // renders of different projects do not overwrite each other (F24, #189)
+    const QString base = QDir(ui->projectDir->text()).absoluteFilePath(ui->projectFilename->text());
+    QString videoOutput = base + ".mp4";
+    if (ui->radioVideo->isChecked()
+            && QFileInfo(videoOutput).absoluteFilePath().compare(QFileInfo(ui->inputVideo->text()).absoluteFilePath(),
+                                                                 Qt::CaseInsensitive) == 0) {
+        // Never overwrite the input video (project named like the video, in its folder)
+        videoOutput = base + "-slowmo.mp4";
+    }
+    project->preferences()->videoFilename() = videoOutput;
+    project->preferences()->imagesOutputDir() = base + "-frames";
+
     m_settings.setValue("directories/lastProjectDir", ui->projectDir->text());
 
     return project;

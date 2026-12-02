@@ -16,6 +16,8 @@ private slots:
     void slotTestPercentageExpressions();
     void slotTestLabelExpressions();
     void slotTsetPositionExpressions();
+    void slotTestUndo();
+    void slotTestSnapshotIsDeepCopy();
     void init();
     void cleanup();
 

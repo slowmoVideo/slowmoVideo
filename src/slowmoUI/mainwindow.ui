@@ -32,14 +32,9 @@
     <addaction name="actionSave"/>
     <addaction name="actionSave_as"/>
     <addaction name="separator"/>
-    <addaction name="actionRender"/>
-    <addaction name="actionRenderPreview"/>
-    <addaction name="actionExamineFlow"/>
-    <addaction name="separator"/>
     <addaction name="actionPreferences"/>
     <addaction name="separator"/>
     <addaction name="actionQuit"/>
-    <addaction name="separator"/>
    </widget>
    <widget class="QMenu" name="menuHelp">
     <property name="title">
@@ -62,6 +57,10 @@
     <property name="title">
      <string>&amp;Project</string>
     </property>
+    <addaction name="actionRender"/>
+    <addaction name="actionRenderPreview"/>
+    <addaction name="actionExamineFlow"/>
+    <addaction name="separator"/>
     <addaction name="actionProjectPreferences"/>
    </widget>
    <addaction name="menuSlowmoVideo_UI"/>
@@ -80,12 +79,12 @@
   <widget class="QStatusBar" name="statusBar"/>
   <action name="actionRender">
    <property name="text">
-    <string>&amp;Render</string>
+    <string>&amp;Render …</string>
    </property>
   </action>
   <action name="actionPreferences">
    <property name="text">
-    <string>Preferences</string>
+    <string>&amp;Preferences …</string>
    </property>
    <property name="menuRole">
     <enum>QAction::PreferencesRole</enum>
@@ -108,7 +107,7 @@
   </action>
   <action name="actionShortcuts">
    <property name="text">
-    <string>&amp;Shortcuts</string>
+    <string>&amp;Shortcuts overlay</string>
    </property>
   </action>
   <action name="actionAbout">
@@ -147,10 +146,10 @@
   </action>
   <action name="actionProjectPreferences">
    <property name="text">
-    <string>&amp;Preferences</string>
+    <string>Project &amp;settings …</string>
    </property>
    <property name="menuRole">
-    <enum>QAction::TextHeuristicRole</enum>
+    <enum>QAction::NoRole</enum>
    </property>
   </action>
   <action name="actionZoomIn">

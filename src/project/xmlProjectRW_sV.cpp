@@ -72,6 +72,8 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     QDomElement viewport_t0 = doc.createElement("viewport_t0");
     QDomElement viewport_secRes = doc.createElement("viewport_secRes");
     QDomElement canvas_xAxisFPS = doc.createElement("canvas_xAxisFPS");
+    QDomElement snapToFrames = doc.createElement("snapToFrames");
+    QDomElement imagesSkipExisting = doc.createElement("imagesSkipExisting");
     preferences.appendChild(renderSectionMode);
     renderSectionMode.appendChild(renderStartTag);
     renderSectionMode.appendChild(renderEndTag);
@@ -93,6 +95,8 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     preferences.appendChild(viewport_t0);
     preferences.appendChild(viewport_secRes);
     preferences.appendChild(canvas_xAxisFPS);
+    preferences.appendChild(snapToFrames);
+    preferences.appendChild(imagesSkipExisting);
     renderSectionMode.setAttribute("mode", pr->renderSectionMode());
     renderStartTag.setAttribute("label", pr->renderStartTag());
     renderEndTag.setAttribute("label", pr->renderEndTag());
@@ -116,6 +120,8 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     viewport_secRes.setAttribute("x", QString().setNum(pr->viewport_secRes().x()));
     viewport_secRes.setAttribute("y", QString().setNum(pr->viewport_secRes().y()));
     canvas_xAxisFPS.setAttribute("fps", pr->canvas_xAxisFPS().toString());
+    snapToFrames.setAttribute("enabled", pr->snapToFrames() ? 1 : 0);
+    imagesSkipExisting.setAttribute("enabled", pr->imagesSkipExisting() ? 1 : 0);
 
 
     // Project Resources
@@ -169,6 +175,38 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     return 0;
 }
 
+namespace {
+/**
+  Reads a frame rate attribute (e.g. 25/1, or 25 in old projects with \c asFloat).
+  An invalid value throws an Error_sV that names the element and the value.
+  */
+Fps_sV readFps(const QXmlStreamReader &xml, const QString &attribute, bool asFloat = false)
+{
+    const QString value = xml.attributes().value(attribute).toString();
+    try {
+        if (asFloat) {
+            bool ok;
+            const float fps = value.toFloat(&ok);
+            if (!ok) {
+                throw Error_sV("not a number");
+            }
+            return Fps_sV(fps);
+        }
+        return Fps_sV(value);
+    } catch (Error_sV &) {
+        throw Error_sV(QObject::tr("Invalid project file: <%1 %2=\"%3\"> is not a valid frame rate "
+                                   "(expected a fraction like 25/1 or 30000/1001).")
+                       .arg(xml.name().toString(), attribute, value));
+    }
+}
+
+/// Times with enough digits that frame positions survive saving and loading
+QString number(qreal value)
+{
+    return QString::number(value, 'g', 15);
+}
+}
+
 const QDomElement XmlProjectRW_sV::nodeToDom(QDomDocument *doc, const Node_sV *node)
 {
     QDomElement el = doc->createElement("node");
@@ -192,8 +230,8 @@ const QDomElement XmlProjectRW_sV::nodeToDom(QDomDocument *doc, const Node_sV *n
     if (node->shutterFunctionID().length() > 0) {
         el.appendChild(shutterFunc);
     }
-    x.appendChild(doc->createTextNode(QString("%1").arg(node->xUnmoved())));
-    y.appendChild(doc->createTextNode(QString("%1").arg(node->yUnmoved())));
+    x.appendChild(doc->createTextNode(number(node->xUnmoved())));
+    y.appendChild(doc->createTextNode(number(node->yUnmoved())));
     selected.appendChild(doc->createTextNode(QString("%1").arg(node->selected())));
     shutterFunc.appendChild(doc->createTextNode(node->shutterFunctionID()));
 
@@ -204,11 +242,11 @@ const QDomElement XmlProjectRW_sV::nodeToDom(QDomDocument *doc, const Node_sV *n
     rightHandle.appendChild(rightY);
     rightHandle.appendChild(rightCurveType);
 
-    leftX.appendChild(doc->createTextNode(QString("%1").arg(node->leftNodeHandle().x())));
-    leftY.appendChild(doc->createTextNode(QString("%1").arg(node->leftNodeHandle().y())));
+    leftX.appendChild(doc->createTextNode(number(node->leftNodeHandle().x())));
+    leftY.appendChild(doc->createTextNode(number(node->leftNodeHandle().y())));
     leftCurveType.appendChild(doc->createTextNode(QVariant((int)node->leftCurveType()).toString()));
-    rightX.appendChild(doc->createTextNode(QString("%1").arg(node->rightNodeHandle().x())));
-    rightY.appendChild(doc->createTextNode(QString("%1").arg(node->rightNodeHandle().y())));
+    rightX.appendChild(doc->createTextNode(number(node->rightNodeHandle().x())));
+    rightY.appendChild(doc->createTextNode(number(node->rightNodeHandle().y())));
     rightCurveType.appendChild(doc->createTextNode(QVariant((int)node->rightCurveType()).toString()));
 
     return el;
@@ -223,7 +261,7 @@ const QDomElement XmlProjectRW_sV::tagToDom(QDomDocument *doc, const Tag_sV &tag
     el.appendChild(t);
     el.appendChild(desc);
     el.appendChild(axis);
-    t.appendChild(doc->createTextNode(QString("%1").arg(tag.time())));
+    t.appendChild(doc->createTextNode(number(tag.time())));
     desc.appendChild(doc->createTextNode(tag.description()));
     axis.appendChild(doc->createTextNode(QVariant(tag.axis()).toString()));
     return el;
@@ -394,9 +432,9 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 Node_sV node;
                                 while (xml.readNextStartElement()) {
                                     if (xml.name() == "x") {
-                                        node.setX(QVariant(xml.readElementText()).toFloat());
+                                        node.setX(xml.readElementText().toDouble());
                                     } else if (xml.name() == "y") {
-                                        node.setY(QVariant(xml.readElementText()).toFloat());
+                                        node.setY(xml.readElementText().toDouble());
                                     } else if (xml.name() == "selected") {
                                         node.select(QVariant(xml.readElementText()).toBool());
                                     } else if (xml.name() == "shutterFunction") {
@@ -431,7 +469,7 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                         xml.skipCurrentElement();
                                     }
                                 }
-                                project->nodes()->add(node);
+                                project->nodes()->add(node, false);
                             } else {
                                 xml.skipCurrentElement();
                             }
@@ -442,7 +480,7 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 Tag_sV tag;
                                 while (xml.readNextStartElement()) {
                                     if (xml.name() == "time") {
-                                        tag.setTime(QVariant(xml.readElementText()).toFloat());
+                                        tag.setTime(xml.readElementText().toDouble());
                                     } else if (xml.name() == "description") {
                                         tag.setDescription(xml.readElementText());
                                     } else if (xml.name() == "axis") {
@@ -494,9 +532,9 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 xml.skipCurrentElement();
                             } else if (xml.name() == "renderFPS") {
                                 if (projVersionMajor == 2 && projVersionMinor <= 2) {
-                                    pr->renderFPS() = xml.attributes().value("fps").toString().toFloat();
+                                    pr->renderFPS() = readFps(xml, "fps", true);
                                 } else {
-                                    pr->renderFPS() = xml.attributes().value("fps").toString();
+                                    pr->renderFPS() = readFps(xml, "fps");
                                 }
                                 xml.skipCurrentElement();
 
@@ -544,7 +582,13 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 xml.skipCurrentElement();
 
                             } else if (xml.name() == "canvas_xAxisFPS") {
-                                pr->canvas_xAxisFPS() = xml.attributes().value("fps").toString();
+                                pr->canvas_xAxisFPS() = readFps(xml, "fps");
+                                xml.skipCurrentElement();
+                            } else if (xml.name() == "snapToFrames") {
+                                pr->snapToFrames() = xml.attributes().value("enabled").toString() != "0";
+                                xml.skipCurrentElement();
+                            } else if (xml.name() == "imagesSkipExisting") {
+                                pr->imagesSkipExisting() = xml.attributes().value("enabled").toString() == "1";
                                 xml.skipCurrentElement();
                             }
 

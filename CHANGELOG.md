@@ -30,6 +30,23 @@ Fixes from the second walkthrough (spec 003):
 * Changed: New projects from sources above 60 fps (high-frame-rate footage for slow motion) render at 30 fps
 * Fixed: Frames that fall on a source frame (e.g. 12.5 % speed of 200 fps footage at 25 fps) were sometimes interpolated due to rounding, which computed optical flow for nothing
 
+Curve editing and project basics (spec 003, batch 1):
+
+* Added: Undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) for nodes, handles, curve types, segment speeds, shutter function assignments and tags, in a new Edit menu. One drag is one step, and the modified marker in the title follows the history
+* Added: Node dock to view and type the output and source time (seconds or frames) and the speed and curve type of both segments of the selected node; values are limited to what the curve allows (#175)
+* Added: Nodes and tags snap to output and source frames, on by default (View → Snap to frames, stored in the project); hold Shift while dragging to place a node freely (#175)
+* Added: The speeds of both segments are shown next to a node while it is dragged (#1)
+* Added: Preference for the curve type of new segments (linear or Bézier) (#2)
+* Added: Image sequences can skip frames that already exist ("Skip existing frames", `slowmoRenderer -skip-existing`) (#47); the render progress shows the rate in frames per second
+* Changed: A segment that becomes Bézier gets handles of a third of its length, so they can be dragged without Shift; "Reset handle" restores this
+* Changed: Delete, unselect, insert tag and the Select/Move tools are in the Edit menu; render actions and project settings are in the Project menu; the View menu shows readable names and the new Node dock
+* Changed: New projects render to `<project name>.mp4` and `<project name>-frames/` next to the project file instead of `~/Videos/rendered.mp4` (#189)
+* Changed: Times in project files are stored with 15 significant digits instead of 6, so frame positions survive saving
+* Fixed: After Save As, the window title and later saves use the new file (#135)
+* Fixed: Axis end labels showed seconds with an "f" (frame) prefix
+* Fixed: An invalid frame rate in a project file (e.g. `25` instead of `25/1`) crashed slowmoRenderer; it now gives an error naming the element and value, and exits with code 1
+* Fixed: A missing optical flow or an output time outside the curve ended rendering with a crash or an endless loop; it now stops with an error message
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

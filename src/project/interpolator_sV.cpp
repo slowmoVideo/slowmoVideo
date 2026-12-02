@@ -6,6 +6,17 @@
 
 #define MIN_FRAME_DIST .001
 
+namespace {
+/// Ends the render with an error instead of crashing when no optical flow could be built.
+void requireFlow(const FlowField_sV *flow, float frame)
+{
+    if (flow == NULL) {
+        throw Error_sV(QObject::tr("No optical flow is available for source frame %1; "
+                                   "the frame cannot be interpolated.").arg(frame));
+    }
+}
+}
+
 QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPreferences_sV &prefs) noexcept(false)
 {
     if (frame > pr->frameSource()->framesCount()) {
@@ -27,14 +38,8 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
             case InterpolationType_Twoway: {
                 FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
                 FlowField_sV *backwardFlow = pr->requestFlow(floor(frame)+1, floor(frame), prefs.size);
-                
-                Q_ASSERT(forwardFlow != NULL);
-                Q_ASSERT(backwardFlow != NULL);
-                
-                if (forwardFlow == NULL || backwardFlow == NULL) {
-                    qDebug() << "No flow received!";
-                    Q_ASSERT(false);
-                }
+                requireFlow(forwardFlow, frame);
+                requireFlow(backwardFlow, frame);
                 
                 Interpolate_sV::twowayFlow(left, right, forwardFlow, backwardFlow, pos, out);
                 delete forwardFlow;
@@ -45,14 +50,8 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
             case InterpolationType_TwowayNew: {
                 FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
                 FlowField_sV *backwardFlow = pr->requestFlow(floor(frame)+1, floor(frame), prefs.size);
-                
-                Q_ASSERT(forwardFlow != NULL);
-                Q_ASSERT(backwardFlow != NULL);
-                
-                if (forwardFlow == NULL || backwardFlow == NULL) {
-                    qDebug() << "No flow received!";
-                    Q_ASSERT(false);
-                }
+                requireFlow(forwardFlow, frame);
+                requireFlow(backwardFlow, frame);
                 
                 Interpolate_sV::newTwowayFlow(left, right, forwardFlow, backwardFlow, pos, out);
                 delete forwardFlow;
@@ -62,13 +61,7 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
                 break;
             case InterpolationType_Forward: {
                 FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
-                
-                Q_ASSERT(forwardFlow != NULL);
-                
-                if (forwardFlow == NULL) {
-                    qDebug() << "No flow received!";
-                    Q_ASSERT(false);
-                }
+                requireFlow(forwardFlow, frame);
                 
                 Interpolate_sV::forwardFlow(left, forwardFlow, pos, out);
                 delete forwardFlow;
@@ -77,13 +70,7 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
                 break;
             case InterpolationType_ForwardNew: {
                 FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
-                
-                Q_ASSERT(forwardFlow != NULL);
-                
-                if (forwardFlow == NULL) {
-                    qDebug() << "No flow received!";
-                    Q_ASSERT(false);
-                }
+                requireFlow(forwardFlow, frame);
                 
                 Interpolate_sV::newForwardFlow(left, forwardFlow, pos, out);
                 delete forwardFlow;
@@ -91,10 +78,16 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
             }
                 break;
             case InterpolationType_Bezier: {
-                FlowField_sV *currNext = pr->requestFlow(floor(frame)+2, floor(frame)+1, prefs.size); // Allowed to be NULL
+                FlowField_sV *currNext = NULL; // Allowed to be NULL (e.g. at the last frame)
+                if (floor(frame)+2 < pr->frameSource()->framesCount()) {
+                    currNext = pr->requestFlow(floor(frame)+2, floor(frame)+1, prefs.size);
+                }
                 FlowField_sV *currPrev = pr->requestFlow(floor(frame)+0, floor(frame)+1, prefs.size);
                 
-                Q_ASSERT(currPrev != NULL);
+                if (currPrev == NULL) {
+                    delete currNext;
+                }
+                requireFlow(currPrev, frame);
                 
                 Interpolate_sV::bezierFlow(left, right, currPrev, currNext, pos, out);
                 
@@ -113,8 +106,7 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
             }
                 break;
             default : {
-                qDebug() << "Unsupported interpolation type!";
-                Q_ASSERT(false);
+                throw Error_sV(QObject::tr("Unsupported interpolation type %1.").arg(prefs.interpolation));
             }
         }
         return out;

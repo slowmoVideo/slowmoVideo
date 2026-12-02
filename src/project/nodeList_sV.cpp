@@ -25,8 +25,59 @@ the Free Software Foundation, either version 3 of the License, or
 NodeList_sV::NodeList_sV(float minDist) :
     m_maxY(10),
     m_list(),
-    m_minDist(minDist)
+    m_minDist(minDist),
+    m_snapXFps(0),
+    m_snapYFps(0)
 {
+}
+
+void NodeList_sV::setNodes(const QList<Node_sV> &nodes)
+{
+    m_list.clear();
+    for (const Node_sV &node : nodes) {
+        m_list.append(node);
+        m_list.last().select(node.selected()); // the copy constructor does not copy the selection
+    }
+    m_segments = SegmentList_sV();
+    for (int i = 1; i < m_list.size(); i++) {
+        m_segments.grow();
+    }
+    validate();
+}
+
+void NodeList_sV::setSnapFps(double xFps, double yFps)
+{
+    m_snapXFps = xFps;
+    m_snapYFps = yFps;
+}
+
+qreal NodeList_sV::snapX(qreal x) const
+{
+    if (m_snapXFps <= 0) {
+        return x;
+    }
+    return qMax(qreal(0), std::round(x * m_snapXFps) / m_snapXFps);
+}
+
+qreal NodeList_sV::snapY(qreal y) const
+{
+    if (m_snapYFps <= 0) {
+        return y;
+    }
+    qreal frame = std::round(y * m_snapYFps);
+    if (frame / m_snapYFps > m_maxY) {
+        // The last source frame may end before maxY
+        frame = std::floor(m_maxY * m_snapYFps + 1e-9);
+    }
+    return qMax(qreal(0), frame / m_snapYFps);
+}
+
+Node_sV NodeList_sV::snapped(const Node_sV &node) const
+{
+    Node_sV n(node);
+    n.setX(snapX(node.x()));
+    n.setY(snapY(node.y()));
+    return n;
 }
 
 void NodeList_sV::setMaxY(qreal time)
@@ -109,7 +160,7 @@ qreal NodeList_sV::sourceTime(qreal targetTime) const
     return srcTime;
 }
 
-bool NodeList_sV::add(Node_sV node)
+bool NodeList_sV::add(Node_sV node, bool newSegments)
 {
     bool add = true;
 
@@ -144,13 +195,24 @@ bool NodeList_sV::add(Node_sV node)
             m_segments.grow();
         }
 
-        // Reset curve type of neighbours if this is a linear node
+        // The neighbours take over the curve type of the new node on its sides.
+        // New Bézier segments get visible handles.
         int index = m_list.indexOf(node);
-        if (index > 0 && node.leftCurveType() == CurveType_Linear) {
-            m_list[index-1].setRightCurveType(CurveType_Linear);
+        if (index > 0) {
+            if (node.leftCurveType() == CurveType_Linear) {
+                m_list[index-1].setRightCurveType(CurveType_Linear);
+            } else if (newSegments) {
+                m_list[index-1].setRightCurveType(CurveType_Bezier);
+                resetHandles(index-1);
+            }
         }
-        if (index < m_list.size()-1 && node.rightCurveType() == CurveType_Linear) {
-            m_list[index+1].setLeftCurveType(CurveType_Linear);
+        if (index < m_list.size()-1) {
+            if (node.rightCurveType() == CurveType_Linear) {
+                m_list[index+1].setLeftCurveType(CurveType_Linear);
+            } else if (newSegments) {
+                m_list[index+1].setLeftCurveType(CurveType_Bezier);
+                resetHandles(index);
+            }
         }
 
         fixHandles(index-1);
@@ -261,7 +323,7 @@ bool NodeList_sV::validate() const
 
 ////////// Moving
 
-void NodeList_sV::moveSelected(const Node_sV &time,bool snap)
+void NodeList_sV::moveSelected(const Node_sV &time, bool snap, const Node_sV *anchor)
 {
     qreal maxRMove = 100000;
     qreal maxLMove = -100000;
@@ -320,28 +382,67 @@ void NodeList_sV::moveSelected(const Node_sV &time,bool snap)
                 qMax(maxLMove, qMin(maxRMove, time.x())),
                 qMax(maxDMove, qMin(maxUMove, time.y()))
                 );
+    if (snap) {
+        if (anchor == nullptr || !anchor->selected()) {
+            anchor = nullptr;
+            for (const auto &node : m_list) {
+                if (node.selected()) {
+                    anchor = &node;
+                    break;
+                }
+            }
+        }
+        if (anchor != nullptr) {
+            // Snap the anchor to the grid, staying within the allowed range
+            const qreal eps = 1e-9;
+            if (m_snapXFps > 0) {
+                const qreal step = 1 / m_snapXFps;
+                qreal x = snapX(anchor->xUnmoved() + newTime.x());
+                while (x - anchor->xUnmoved() > maxRMove + eps) { x -= step; }
+                while (x - anchor->xUnmoved() < maxLMove - eps) { x += step; }
+                if (x - anchor->xUnmoved() <= maxRMove + eps) {
+                    newTime.setX(x - anchor->xUnmoved());
+                }
+            }
+            if (m_snapYFps > 0) {
+                const qreal step = 1 / m_snapYFps;
+                qreal y = snapY(anchor->yUnmoved() + newTime.y());
+                while (y - anchor->yUnmoved() > maxUMove + eps) { y -= step; }
+                while (y - anchor->yUnmoved() < maxDMove - eps) { y += step; }
+                if (y - anchor->yUnmoved() <= maxUMove + eps) {
+                    newTime.setY(y - anchor->yUnmoved());
+                }
+            }
+        }
+    }
     for (auto & i : m_list) {
         if (i.selected()) {
             i.move(newTime);
         }
     }
 }
-void NodeList_sV::shift(qreal after, qreal by)
+void NodeList_sV::shift(qreal after, qreal by, bool snap)
 {
     int pos = nodeAfter(after);
     if (pos >= 0) {
+        qreal minBy;
         if (pos > 0) {
             // []----o     o----[]---   <- nodes with handles
             //        <--->             <- maximum distance
-            by = qMax(by,
-                      m_list.at(pos-1).xUnmoved()+m_list.at(pos-1).rightNodeHandle().x() -
+            minBy = m_list.at(pos-1).xUnmoved()+m_list.at(pos-1).rightNodeHandle().x() -
                       (m_list.at(pos).xUnmoved()+m_list.at(pos).leftNodeHandle().x()) +
-                      m_minDist
-                      );
+                      m_minDist;
+        } else {
+            minBy = -m_list.at(pos).xUnmoved();
         }
-        if (pos == 0) {
-            by = qMax(by, -m_list.at(pos).xUnmoved());
+        if (snap && m_snapXFps > 0) {
+            // Shift by whole output frames
+            by = std::round(by * m_snapXFps) / m_snapXFps;
+            while (by < minBy - 1e-9) {
+                by += 1 / m_snapXFps;
+            }
         }
+        by = qMax(by, minBy);
         for (; pos < m_list.size(); pos++) {
             m_list[pos].move(Node_sV(by, 0));
         }
@@ -418,12 +519,125 @@ void NodeList_sV::setCurveType(qreal segmentTime, CurveType type)
 #ifdef DEBUG_NL
     qDebug() << "Setting curve type for nodes " << left << " and " << right;
 #endif
+    if (left != -1 && right != -1) {
+        setSegmentCurveType(left, type);
+        return;
+    }
     if (left != -1) {
         m_list[left].setRightCurveType(type);
     }
     if (right != -1) {
         m_list[right].setLeftCurveType(type);
     }
+}
+
+void NodeList_sV::setSegmentCurveType(int leftIndex, CurveType type)
+{
+    if (leftIndex < 0 || leftIndex+1 >= m_list.size()) {
+        return;
+    }
+    const bool wasBezier = m_list.at(leftIndex).rightCurveType() == CurveType_Bezier
+            && m_list.at(leftIndex+1).leftCurveType() == CurveType_Bezier;
+    m_list[leftIndex].setRightCurveType(type);
+    m_list[leftIndex+1].setLeftCurveType(type);
+    if (type == CurveType_Bezier && !wasBezier) {
+        resetHandles(leftIndex);
+    }
+}
+
+void NodeList_sV::resetHandles(int leftIndex)
+{
+    resetHandle(leftIndex, false);
+    resetHandle(leftIndex+1, true);
+}
+
+void NodeList_sV::resetHandle(int index, bool left)
+{
+    if (index < 0 || index >= m_list.size()) {
+        return;
+    }
+    Node_sV &node = m_list[index];
+    if (left) {
+        if (index > 0) {
+            const QPointF d = (node.toQPointF() - m_list.at(index-1).toQPointF()) / 3;
+            node.setLeftNodeHandle(-d.x(), -d.y());
+        } else {
+            node.setLeftNodeHandle(0, 0);
+        }
+    } else {
+        if (index+1 < m_list.size()) {
+            const QPointF d = (m_list.at(index+1).toQPointF() - node.toQPointF()) / 3;
+            node.setRightNodeHandle(d.x(), d.y());
+        } else {
+            node.setRightNodeHandle(0, 0);
+        }
+    }
+}
+
+QPair<qreal, qreal> NodeList_sV::xRange(int index) const
+{
+    qreal lo = 0;
+    qreal hi = 24*3600;
+    if (index < 0 || index >= m_list.size()) {
+        return qMakePair(lo, hi);
+    }
+    const Node_sV &node = m_list.at(index);
+    if (index > 0) {
+        const Node_sV &prev = m_list.at(index-1);
+        lo = qMax(lo, prev.xUnmoved() + prev.rightNodeHandle().x() - node.leftNodeHandle().x() + m_minDist);
+    }
+    if (index+1 < m_list.size()) {
+        const Node_sV &next = m_list.at(index+1);
+        hi = next.xUnmoved() + next.leftNodeHandle().x() - node.rightNodeHandle().x() - m_minDist;
+    }
+    return qMakePair(lo, qMax(lo, hi));
+}
+
+void NodeList_sV::setNodePosition(int index, qreal x, qreal y)
+{
+    if (index < 0 || index >= m_list.size()) {
+        return;
+    }
+    const QPair<qreal, qreal> range = xRange(index);
+    m_list[index].setX(qBound(range.first, x, range.second));
+    m_list[index].setY(qBound(qreal(0), y, m_maxY));
+    fixHandles(index-1);
+    fixHandles(index);
+    validate();
+}
+
+qreal NodeList_sV::segmentSpeed(int leftIndex) const
+{
+    if (leftIndex < 0 || leftIndex+1 >= m_list.size()) {
+        return 0;
+    }
+    const Node_sV &l = m_list.at(leftIndex);
+    const Node_sV &r = m_list.at(leftIndex+1);
+    return (r.y() - l.y()) / (r.x() - l.x());
+}
+
+QPair<qreal, qreal> NodeList_sV::speedRange(int leftIndex) const
+{
+    if (leftIndex < 0 || leftIndex+1 >= m_list.size()) {
+        return qMakePair(qreal(0), qreal(0));
+    }
+    const Node_sV &l = m_list.at(leftIndex);
+    const qreal dx = m_list.at(leftIndex+1).xUnmoved() - l.xUnmoved();
+    return qMakePair(-l.yUnmoved() / dx, (m_maxY - l.yUnmoved()) / dx);
+}
+
+qreal NodeList_sV::setSegmentSpeed(int leftIndex, qreal speed)
+{
+    if (leftIndex < 0 || leftIndex+1 >= m_list.size()) {
+        return 0;
+    }
+    const QPair<qreal, qreal> range = speedRange(leftIndex);
+    speed = qBound(range.first, speed, range.second);
+    const Node_sV &l = m_list.at(leftIndex);
+    const qreal dx = m_list.at(leftIndex+1).xUnmoved() - l.xUnmoved();
+    m_list[leftIndex+1].setY(qBound(qreal(0), l.yUnmoved() + speed*dx, m_maxY));
+    validate();
+    return speed;
 }
 void NodeList_sV::fixHandles(int leftIndex)
 {

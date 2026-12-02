@@ -171,6 +171,7 @@ void SlowmoRenderer_sV::setVideoRenderTarget(QString filename, QString codec)
     vrt->setTargetFile(QString(filename));
     vrt->setVcodec(QString(codec));
     m_project->renderTask()->setRenderTarget(vrt); 
+    m_imagesTarget = nullptr;
     m_renderTargetSet = true;
 }
 
@@ -180,6 +181,7 @@ void SlowmoRenderer_sV::setImagesRenderTarget(QString filenamePattern, QString d
     irt->setFilenamePattern(QString(filenamePattern));
     irt->setTargetDir(QString(directory));
     m_project->renderTask()->setRenderTarget(irt);
+    m_imagesTarget = irt;
     m_renderTargetSet = true;
 }
 
@@ -209,6 +211,9 @@ void SlowmoRenderer_sV::setV3dLambda(float lambda)
 
 void SlowmoRenderer_sV::start()
 {
+    if (m_imagesTarget != nullptr) {
+        m_imagesTarget->setSkipExisting(m_skipExisting);
+    }
     m_project->renderTask()->slotContinueRendering();
 }
 void SlowmoRenderer_sV::abort()

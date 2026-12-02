@@ -142,8 +142,10 @@ void ShutterFunctionDialog::slotUpdateNode()
         if (id == emptyFunction) {
             id = "";
         }
+        const CurveState_sV before = m_project->curveState();
         Node_sV *node = &(*m_project->nodes())[m_segment];
         node->setShutterFunctionID(id);
+        m_project->pushCurveEdit(tr("Set shutter function"), before);
         qDebug() << "Shutter function ID of node " << node << "set to " << id;
     }
 }

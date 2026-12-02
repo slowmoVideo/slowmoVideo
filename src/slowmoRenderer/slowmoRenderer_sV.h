@@ -17,6 +17,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <string>
 
 class Project_sV;
+class ImagesRenderTarget_sV;
 
 class Error {
 public:
@@ -50,6 +51,8 @@ public:
     void setSize(bool original);
     void setV3dLambda(float lambda);
     void setSpeed(double slowfactor);
+    /// Image sequences: do not render frames whose file exists (#47)
+    void setSkipExisting(bool skip) { m_skipExisting = skip; }
 
 
     void printProgress();
@@ -73,6 +76,8 @@ private:
 
     bool m_renderTargetSet;
     bool m_failed = false;
+    bool m_skipExisting = false;
+    ImagesRenderTarget_sV *m_imagesTarget = nullptr;
 
 
 private slots:

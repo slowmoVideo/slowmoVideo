@@ -29,6 +29,9 @@ public:
 
     void setTargetDir(const QDir dir);
     bool setFilenamePattern(const QString pattern);
+    /// Do not render frames whose image file already exists (#47)
+    void setSkipExisting(bool skip) { m_skipExisting = skip; }
+    bool skipFrame(const int frameNumber) const override;
 
 public slots:
     void slotConsumeFrame(const QImage &image, const int frameNumber);
@@ -36,6 +39,9 @@ public slots:
 private:
     QDir m_targetDir;
     QString m_filenamePattern;
+    bool m_skipExisting;
+
+    QString framePath(const int frameNumber) const;
 };
 
 #endif // IMAGESRENDERTARGET_SV_H

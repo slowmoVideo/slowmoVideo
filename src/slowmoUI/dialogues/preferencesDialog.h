@@ -9,6 +9,8 @@
 #include "opencv2/ocl/ocl.hpp"
 #endif
 
+class QComboBox;
+
 namespace Ui {
     class PreferencesDialog;
 }
@@ -28,6 +30,7 @@ private:
     Ui::PreferencesDialog *ui;
     QButtonGroup m_flowMethodGroup;
     QSettings m_settings;
+    QComboBox *m_newSegments; ///< Curve type of new segments (linear or Bézier, #2)
     int isOCLsupported();
     QList<QString> oclFillDevices(void);
 

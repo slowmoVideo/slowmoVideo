@@ -25,12 +25,16 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QFuture>
 
 #include <QPainter>
+#include <QActionGroup>
+#include <QMenuBar>
+#include <QUndoStack>
 
 #include <functional>
 
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
 
+#include "nodeDock.h"
 #include "newProjectDialog.h"
 #include "progressDialog.h"
 #include "renderingDialog.h"
@@ -70,6 +74,13 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     
     createActions();
     createDockWindows();
+
+    // The title marker (*) follows the undo history: undoing back to the saved state clears it.
+    connect(&m_undoGroup, &QUndoGroup::cleanChanged, this, [this](bool clean) {
+        setWindowModified(!clean);
+    });
+    m_undoGroup.addStack(m_project->undoStack());
+    m_undoGroup.setActiveStack(m_project->undoStack());
     
     updateWindowTitle();
     setWindowIcon(QIcon(":/icons/slowmoIcon.png"));
@@ -111,6 +122,8 @@ MainWindow::~MainWindow()
     delete m_wCurveMonitorDock;
     delete m_wRenderPreview;
     delete m_wRenderPreviewDock;
+    delete m_wNodeDock;
+    delete m_wNodeDockDock;
 
     delete m_project;
 
@@ -122,9 +135,6 @@ MainWindow::~MainWindow()
     delete m_renderProgressDialog;
     delete m_flowExaminer;
 
-    for (int i = 0; i < m_widgetActions.size(); i++) {
-        delete m_widgetActions[i];
-    }
 
 }
 
@@ -158,6 +168,8 @@ void MainWindow::createActions()
     m_cs.addShortcut("t-t", Tag, tr("Insert label (tag)"));
     
     connect(&m_cs, SIGNAL(signalShortcutUsed(int)), this, SLOT(slotShortcutUsed(int)));
+
+    createEditMenu();
     
     connect(this, SIGNAL(deleteNodes()), m_wCanvas, SLOT(slotDeleteNodes()));
     connect(this, SIGNAL(setMode(Canvas::ToolMode)), m_wCanvas, SLOT(slotSetToolMode(Canvas::ToolMode)));
@@ -208,32 +220,61 @@ void MainWindow::createDockWindows()
     m_wRenderPreviewDock->setWidget(m_wRenderPreview);
     m_wRenderPreviewDock->setObjectName("renderPreview");
     addDockWidget(Qt::TopDockWidgetArea, m_wRenderPreviewDock);
-    //TODO: replace by :
-    // ui->menuView->addAction(dock->toggleViewAction());
-    // http://ariya.ofilabs.com/2007/04/custom-toggle-action-for-qdockwidget.html
-    
-    // Fill the view menu that allows (de)activating widgets
-    QObjectList windowChildren = children();
-    QDockWidget *w;
-    for (auto i : windowChildren) {
-        if ((w = dynamic_cast<QDockWidget*>(i)) != nullptr) {
-            qDebug() << "Adding " << w->windowTitle() << " to the menu's widget list";
-            
-            auto *a = new QAction("&" + w->objectName(), this);
-            a->setCheckable(true);
-            connect(a, SIGNAL(toggled(bool)), w, SLOT(setVisible(bool)));
-            // This does not work since it is also emitted e.g. when the window is minimized
-            // (with «Show Desktop» on KDE4), therefore an event filter is required. (below.)
-            // Thanks ArGGu^^ for the tip!
-            connect(w, SIGNAL(visibilityChanged(bool)), a, SLOT(setChecked(bool)));
-            //a->setChecked(true);
+    m_wNodeDock = new NodeDock(m_project, this);
+    m_wNodeDockDock = new QDockWidget(tr("Node"), this);
+    m_wNodeDockDock->setWidget(m_wNodeDock);
+    m_wNodeDockDock->setObjectName("nodeDock");
+    addDockWidget(Qt::RightDockWidgetArea, m_wNodeDockDock);
+    connect(m_wCanvas, &Canvas::curveViewChanged, m_wNodeDock, &NodeDock::slotRefresh);
 
-            
-            ui->menuView->addAction(a);
-            m_widgetActions << a;
-            
-        }
+    // View menu: snapping, then the docks (by their title), then the other windows
+    m_aSnapToFrames = new QAction(tr("&Snap to frames"), this);
+    m_aSnapToFrames->setCheckable(true);
+    m_aSnapToFrames->setChecked(m_project->preferences()->snapToFrames());
+    m_aSnapToFrames->setToolTip(tr("Snap nodes and tags to output and source frames. "
+                                   "Hold Shift while dragging to place a node freely."));
+    connect(m_aSnapToFrames, &QAction::toggled, this, [this](bool on) {
+        m_project->preferences()->snapToFrames() = on;
+    });
+    QAction *beforeFlow = ui->actionEdit_Flow;
+    ui->menuView->insertAction(beforeFlow, m_aSnapToFrames);
+    ui->menuView->insertSeparator(beforeFlow);
+    for (QDockWidget *dock : { m_wInputMonitorDock, m_wCurveMonitorDock, m_wRenderPreviewDock, m_wNodeDockDock }) {
+        ui->menuView->insertAction(beforeFlow, dock->toggleViewAction());
     }
+    ui->menuView->insertSeparator(beforeFlow);
+}
+
+void MainWindow::createEditMenu()
+{
+    QMenu *edit = new QMenu(tr("&Edit"), this);
+    menuBar()->insertMenu(ui->menuProject->menuAction(), edit);
+
+    QAction *undo = m_undoGroup.createUndoAction(this, tr("&Undo"));
+    undo->setShortcut(QKeySequence::Undo);
+    QAction *redo = m_undoGroup.createRedoAction(this, tr("&Redo"));
+    redo->setShortcuts({ QKeySequence("Ctrl+Shift+Z"), QKeySequence("Ctrl+Y") });
+    edit->addAction(undo);
+    edit->addAction(redo);
+    edit->addSeparator();
+
+    // The two-key shortcuts (e.g. "d n") are handled by CombinedShortcuts; they are shown
+    // after a tab so that the menu lists them.
+    edit->addAction(tr("&Delete selected nodes") + "\tD, N", this, [this]() { emit deleteNodes(); });
+    edit->addAction(tr("U&nselect all") + "\tA, S", this, [this]() { emit abort(Canvas::Abort_Selection); });
+    edit->addAction(tr("Insert &tag …") + "\tT, T", this, [this]() { emit addTag(); });
+    edit->addSeparator();
+
+    m_toolGroup = new QActionGroup(this);
+    m_aToolSelect = edit->addAction(tr("&Select tool (add, select and move nodes)") + "\tT, S",
+                                    this, [this]() { emit setMode(Canvas::ToolMode_Select); });
+    m_aToolMove = edit->addAction(tr("&Move tool (shift all nodes right of the mouse)") + "\tT, M",
+                                  this, [this]() { emit setMode(Canvas::ToolMode_Move); });
+    for (QAction *a : { m_aToolSelect, m_aToolMove }) {
+        a->setCheckable(true);
+        m_toolGroup->addAction(a);
+    }
+    m_aToolSelect->setChecked(true);
 }
 
 bool MainWindow::okToContinue()
@@ -245,8 +286,13 @@ bool MainWindow::okToContinue()
                         QMessageBox::Yes | QMessageBox::No
                         | QMessageBox::Cancel);
         if (r == QMessageBox::Yes) {
-            slotSaveProjectDialog();
-            return true;
+            if (m_project->projectFilename().isEmpty()) {
+                slotSaveProjectDialog();
+            } else {
+                slotSaveProject();
+            }
+            // Continue only if the project was saved
+            return !isWindowModified();
         } else if (r == QMessageBox::Cancel) {
             return false;
         }
@@ -280,8 +326,10 @@ void MainWindow::slotShortcutUsed(int id)
     } else if (id == Delete_Node) {
         emit deleteNodes();
     } else if (id == Tool_Select) {
+        m_aToolSelect->setChecked(true);
         emit setMode(Canvas::ToolMode_Select);
     } else if (id == Tool_Move) {
+        m_aToolMove->setChecked(true);
         emit setMode(Canvas::ToolMode_Move);
     } else if (id == Tag) {
         emit addTag();
@@ -310,6 +358,14 @@ void MainWindow::slotNewProject()
         try {
             Project_sV *project = npd.buildProject();
 
+            project->preferences()->viewport_secRes() = QPointF(400, 400)/project->frameSource()->framesCount()*project->frameSource()->fps()->fps();
+
+            /* add a first (default) node */
+            Node_sV snode;
+            snode.setX(0.0);
+            snode.setY(0.0);
+            project->nodes()->add(snode);
+
             // Save project
             XmlProjectRW_sV writer;
             
@@ -331,19 +387,9 @@ void MainWindow::slotNewProject()
             
             m_projectPath = npd.projectFilename();
 
-            project->preferences()->viewport_secRes() = QPointF(400, 400)/project->frameSource()->framesCount()*project->frameSource()->fps()->fps();
-            
-            /* add a first (default) node */
-            Node_sV snode;
-            
-            snode.setX(0.0);
-            snode.setY(0.0);
-            project->nodes()->add(snode);
-            
             loadProject(project);
 
             m_wCanvas->showHelp(true);
-			setWindowModified(true);
 
         } catch (FrameSourceError &err) {
             QMessageBox(QMessageBox::Warning, "Frame source error", err.message()).exec();
@@ -363,6 +409,14 @@ void MainWindow::loadProject(Project_sV *project)
     m_project = project;
     m_wCanvas->load(m_project);
     m_wRenderPreview->load(m_project);
+    m_wNodeDock->load(m_project);
+    m_aSnapToFrames->setChecked(m_project->preferences()->snapToFrames());
+
+    // A new project starts with an empty history and is unmodified.
+    // The old stack is removed from the group when the old project is deleted.
+    m_undoGroup.addStack(m_project->undoStack());
+    m_undoGroup.setActiveStack(m_project->undoStack());
+    setWindowModified(false);
     updateWindowTitle();
 
     // Do not delete the old project object earlier to avoid segfaults
@@ -422,6 +476,14 @@ void MainWindow::slotSaveProject(QString filename)
             XmlProjectRW_sV writer;
             writer.saveProject(m_project, filename);
             statusBar()->showMessage(QString(tr("Saved project as: %1")).arg(filename));
+            // Save As: the open project is now the new file (#135); later saves go there.
+            // Frames and cache stay in the project directory (spec 005 changes the storage).
+            if (QFileInfo(filename).absoluteFilePath() != QFileInfo(m_projectPath).absoluteFilePath()) {
+                m_projectPath = QFileInfo(filename).absoluteFilePath();
+                m_settings.setValue("directories/lastOpenedProject", m_projectPath);
+                updateWindowTitle();
+            }
+            m_project->undoStack()->setClean();
             setWindowModified(false);
         } catch (Error_sV &err) {
             QMessageBox(QMessageBox::Warning, tr("Error writing project file"), err.message()).exec();
@@ -452,8 +514,10 @@ void MainWindow::slotToggleHelp()
 void MainWindow::displayHelp(QPainter &davinci) const
 {
     QString helpText = m_cs.shortcutList()
-            + tr("\nNavigation: [Shift] Scroll, Drag")
-            + tr("\nMove nodes: [Ctrl]  Drag");
+            + tr("\nNavigation: [Shift] Scroll, Drag, [Ctrl] Scroll to zoom")
+            + tr("\nAdd node: Click   Move nodes: Drag")
+            + tr("\n  [Ctrl] Drag: one axis only   [Shift] Drag: no snapping to frames")
+            + tr("\nUndo: Ctrl+Z   Redo: Ctrl+Shift+Z");
 
     QRect content;
     const QPoint topLeft(10, 10);

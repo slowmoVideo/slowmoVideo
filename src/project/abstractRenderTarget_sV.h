@@ -29,6 +29,8 @@ public:
     virtual void openRenderTarget() noexcept(false)  = 0;
     /// Finishes the render target (e.g. writes the trailer to a video file)
     virtual void closeRenderTarget() noexcept(false) = 0;
+    /// True if the frame does not need to be rendered because the target already has it
+    virtual bool skipFrame(const int frameNumber) const { Q_UNUSED(frameNumber); return false; }
 
 public slots:
     /// Adds one frame to the output

@@ -2,6 +2,7 @@
 
 #include "../project/project_sV.h"
 #include <QtCore/QDebug>
+#include <QUndoStack>
 
 void TestProject_sV::slotTestSnapInFrames()
 {
@@ -80,4 +81,74 @@ void TestProject_sV::slotTsetPositionExpressions()
 {
     QVERIFY(m_project->nodes()->startTime() == m_project->toOutTime(":start", *m_fps));
     QVERIFY(m_project->nodes()->endTime() == m_project->toOutTime(":end", *m_fps));
+}
+
+void TestProject_sV::slotTestUndo()
+{
+    QUndoStack *stack = m_project->undoStack();
+    QCOMPARE(stack->count(), 0);
+    stack->setClean();
+    const CurveState_sV original = m_project->curveState();
+    QSignalSpy restored(m_project, SIGNAL(curveRestored()));
+
+    // Nothing changed: no undo step
+    QVERIFY(!m_project->pushCurveEdit("Nothing", original));
+    // Selection alone is not an undo step
+    m_project->nodes()->select(&m_project->nodes()->at(0));
+    QVERIFY(!m_project->pushCurveEdit("Select", original));
+
+    CurveState_sV before = m_project->curveState();
+    m_project->nodes()->add(Node_sV(3, 30));
+    QVERIFY(m_project->pushCurveEdit("Add node", before));
+    QCOMPARE(stack->count(), 1);
+    QCOMPARE(stack->undoText(), QString("Add node"));
+    QVERIFY(!stack->isClean());
+
+    before = m_project->curveState();
+    m_project->tags()->append(Tag_sV(1.5, "new", TagAxis_Output));
+    (*m_project->nodes())[0].setShutterFunctionID("func");
+    QVERIFY(m_project->pushCurveEdit("Edit", before));
+    const CurveState_sV edited = m_project->curveState();
+    stack->setClean();
+
+    stack->undo();
+    QVERIFY(m_project->curveState().sameAs(before));
+    QVERIFY(!stack->isClean());
+    stack->undo();
+    QVERIFY(m_project->curveState().sameAs(original));
+    QCOMPARE(m_project->nodes()->size(), 2);
+    QCOMPARE(m_project->nodes()->segments()->size(), 1);
+    stack->redo();
+    stack->redo();
+    QVERIFY(m_project->curveState().sameAs(edited));
+    QVERIFY(stack->isClean());
+    QCOMPARE(restored.count(), 4);
+
+    // A new edit after undo replaces the redo steps
+    stack->undo();
+    before = m_project->curveState();
+    m_project->nodes()->setNodePosition(1, 2, 5);
+    QVERIFY(m_project->pushCurveEdit("Speed", before));
+    QCOMPARE(stack->count(), 2);
+    QVERIFY(!stack->canRedo());
+}
+
+void TestProject_sV::slotTestSnapshotIsDeepCopy()
+{
+    // Pointers to nodes and tags taken before a snapshot must still point into the project
+    const Node_sV *node = &m_project->nodes()->at(0);
+    Tag_sV *tag = &(*m_project->tags())[0];
+    m_project->nodes()->select(&m_project->nodes()->at(1));
+    const CurveState_sV before = m_project->curveState();
+    m_project->nodes()->unselectAll(); // non-const access
+    m_project->nodes()->select(node);
+    QVERIFY(m_project->nodes()->at(0).selected());
+    tag->setDescription("renamed");
+    QCOMPARE(m_project->tags()->at(0).description(), QString("renamed"));
+    QVERIFY(m_project->pushCurveEdit("Rename tag", before));
+
+    // Undo restores the selection of the restored state
+    m_project->undoStack()->undo();
+    QVERIFY(!m_project->nodes()->at(0).selected());
+    QVERIFY(m_project->nodes()->at(1).selected());
 }

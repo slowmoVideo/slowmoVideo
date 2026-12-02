@@ -54,6 +54,7 @@ void printHelp()
               << "\t-interpolation [forward[2]|twoway[2]] " << std::endl
               << "\t -motionblur [stack|convolve] " << std::endl
               << "\t -slowfactor <factor>" << std::endl
+              << "\t-skip-existing (images: keep frames that exist, render only missing ones)" << std::endl
               << "\t-v3dLambda <lambda> " << std::endl;
 }
 
@@ -91,6 +92,9 @@ int main(int argc, char *argv[])
     }
 
 
+
+    // Errors (invalid project, unknown tag, ...) end the program with a message and exit code 1
+    try {
 
     int next = 1;
     if ((args.at(1)).contains("svProj", Qt::CaseInsensitive) ) {
@@ -235,6 +239,9 @@ int main(int argc, char *argv[])
             std::cerr << "will slow down to : " << slowfactor << std::endl;
 	    renderer.setSpeed(slowfactor);
             next++;
+        } else if ("-skip-existing" == args.at(next)) {
+            renderer.setSkipExisting(true);
+            next++;
 	} else {
             std::cout << "Argument not recognized: " << args.at(next).toStdString() << std::endl;
             printHelp();
@@ -255,6 +262,14 @@ int main(int argc, char *argv[])
 	renderer.save("test.svProj");
     else
 	renderer.start();
+
+    } catch (Error &err) {
+        std::cerr << "Error: " << err.message << std::endl;
+        return 1;
+    } catch (Error_sV &err) {
+        std::cerr << "Error: " << err.message().toStdString() << std::endl;
+        return 1;
+    }
 
     return renderer.failed() ? 1 : 0;
 

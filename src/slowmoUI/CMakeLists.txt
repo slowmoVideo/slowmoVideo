@@ -3,6 +3,7 @@ add_executable(slowmoUI
   mainwindow.cpp
   canvas.cpp
   canvasTools.cpp
+  nodeDock.cpp
   flowEditCanvas.cpp
   frameMonitor.cpp
   renderPreview.cpp

@@ -16,7 +16,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QtCore/QDebug>
 
 ImagesRenderTarget_sV::ImagesRenderTarget_sV(RenderTask_sV *parentRenderTask) :
-    AbstractRenderTarget_sV(parentRenderTask)
+    AbstractRenderTarget_sV(parentRenderTask),
+    m_skipExisting(false)
 {
     m_targetDir = QDir::temp();
     m_filenamePattern = "rendered-%1.jpg";
@@ -61,4 +62,18 @@ void ImagesRenderTarget_sV::slotConsumeFrame(const QImage &image, const int fram
     } else {
         qDebug() << "  Saved frame number " << frameNumber << " to " << path;
     }
+}
+
+QString ImagesRenderTarget_sV::framePath(const int frameNumber) const
+{
+    return m_targetDir.absoluteFilePath(m_filenamePattern.arg(frameNumber+1, 5, 10, QChar::fromLatin1('0')));
+}
+
+bool ImagesRenderTarget_sV::skipFrame(const int frameNumber) const
+{
+    if (!m_skipExisting) {
+        return false;
+    }
+    const QFileInfo info(framePath(frameNumber));
+    return info.isFile() && info.size() > 0;
 }

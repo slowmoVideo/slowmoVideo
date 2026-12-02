@@ -114,11 +114,15 @@ public slots:
     void slotAddTag();
     void slotDeleteNodes();
     void slotSetToolMode(Canvas::ToolMode mode);
+    /// Nodes and tags were replaced (undo/redo)
+    void slotCurveRestored();
 
 signals:
     void signalMouseInputTimeChanged(qreal frame);
     void signalMouseCurveSrcTimeChanged(qreal frame);
     void nodesChanged();
+    /// Nodes are being dragged or the selection changed (e.g. for the node dock)
+    void curveViewChanged();
 
 protected:
     void paintEvent(QPaintEvent *);
@@ -172,6 +176,8 @@ private:
         Qt::MouseButtons initialButtons;
 
         const CanvasObject_sV *initialContextObject;
+        /// Nodes and tags when the mouse was pressed, for the undo step of a drag
+        CurveState_sV before;
 
         void reset() {
             moveAborted = false;
@@ -210,7 +216,7 @@ private:
     QAction *m_aShutterFunction;
     std::vector<QAction *> m_aSpeeds;
 
-    Node_sV convertCanvasToTime(const QPoint &p, bool snap = false) const;
+    Node_sV convertCanvasToTime(const QPoint &p) const;
     QPoint convertTimeToCanvas(const Node_sV &p) const;
     QPoint convertTimeToCanvas(const QPointF &p) const;
     QPointF convertDistanceToTime(const QPoint &p) const;
@@ -228,6 +234,15 @@ private:
     const CanvasObject_sV* objectAt(QPoint pos, Qt::KeyboardModifiers modifiers) const;
 
     void setCurveSpeed(double speed);
+
+    /// Snapping is on in the project and Shift is not held
+    bool snapping(Qt::KeyboardModifiers modifiers) const;
+    /// Adds an undo step for an edit made since \c before, and notifies listeners
+    void commit(const QString &text, const CurveState_sV &before);
+    /// Draws the speeds of the segments left and right of a dragged node
+    void drawDragSpeeds(QPainter &davinci, const Node_sV *node);
+    /// Time for a tag inserted from a menu: mouse position, selected node, or view centre
+    QPointF tagInsertTime() const;
 
 private slots:
     void slotRunAction(QObject *o);

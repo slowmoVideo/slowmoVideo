@@ -196,6 +196,8 @@ void RenderTask_sV::slotContinueRendering()
     // render loop
     // TODO: add more threading here
     int framesDone = 0;
+    int framesSkipped = 0;
+    qint64 renderTime = 0; // Time spent on rendered (not skipped) frames, for the rate
     while (failure.isEmpty() && m_nextFrameTime<m_timeEnd) {
     	    QCoreApplication::processEvents();
     	    
@@ -217,11 +219,26 @@ void RenderTask_sV::slotContinueRendering()
         
         qDebug() << "Rendering frame number " << outputFrame << " @" << m_nextFrameTime << " from source time " << srcTime;
 
+        if (m_renderTarget->skipFrame(outputFrame)) {
+            // Image sequence: the frame exists from an earlier run (#47)
+            m_nextFrameTime = m_nextFrameTime + 1/m_prefs.fps().fps();
+            framesDone++;
+            framesSkipped++;
+            updateProgress(framesDone);
+            continue;
+        }
+
+        // Rate and remaining time, from the frames rendered in this run
         QString remaining;
-        if (framesDone > 0) {
-            const qint64 msPerFrame = m_stopwatch.elapsed() / framesDone;
-            remaining = tr("About %1 remaining.").arg(
-                        QTime(0,0).addMSecs(msPerFrame * qMax(0, framesTotal - framesDone)).toString("hh:mm:ss"));
+        const int framesRendered = framesDone - framesSkipped;
+        if (framesRendered > 0) {
+            const double msPerFrame = double(qMax(qint64(1), renderTime)) / framesRendered;
+            remaining = tr("%1 frames/s, about %2 remaining.")
+                    .arg(1000 / msPerFrame, 0, 'f', 2)
+                    .arg(QTime(0,0).addMSecs(qint64(msPerFrame * qMax(0, framesTotal - framesDone))).toString("hh:mm:ss"));
+        }
+        if (framesSkipped > 0) {
+            remaining = tr("%1 existing frames skipped. ").arg(framesSkipped) + remaining;
         }
         updateMessage(tr("Rendering frame %1 of %2 @ %3 s from input position %4 s (frame %5)\n%6")
                             .arg( QString::number(framesDone+1), QString::number(framesTotal),
@@ -232,18 +249,18 @@ void RenderTask_sV::slotContinueRendering()
                              ) );
            
     	 try {
+                const qint64 frameStart = m_stopwatch.elapsed();
                 QImage rendered = m_project->render(m_nextFrameTime, m_prefs);
 
                 m_renderTarget->slotConsumeFrame(rendered, outputFrame);
                 m_nextFrameTime = m_nextFrameTime + 1/m_prefs.fps().fps();
                 framesDone++;
+                renderTime += m_stopwatch.elapsed() - frameStart;
 
                 updateProgress(framesDone);
                 
-            } catch (InterpolationError &err) {
-                updateMessage(err.message());
             } catch (Error_sV &err) {
-                // Includes FlowBuildingError
+                // Includes FlowBuildingError and InterpolationError
                 failure = err.message();
             }
     } /* while */

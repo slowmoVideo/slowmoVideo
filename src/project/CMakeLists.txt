@@ -5,6 +5,7 @@ add_library(sVproj STATIC
   tag_sV.cpp
   node_sV.cpp
   nodeList_sV.cpp
+  curveEdit_sV.cpp
   segment_sV.cpp
   segmentList_sV.cpp
   nodeHandle_sV.cpp

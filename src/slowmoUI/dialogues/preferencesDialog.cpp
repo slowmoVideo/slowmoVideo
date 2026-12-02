@@ -6,6 +6,9 @@
 #include "lib/avconvInfo_sV.h"
 #include <QtCore/QProcess>
 #include <QFileDialog>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QGroupBox>
 #include <sstream>
 
 PreferencesDialog::PreferencesDialog(QWidget *parent) :
@@ -68,6 +71,21 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
         ui->precalcFlow->setChecked(false);
 #endif
 
+    {
+        // Curve editing
+        auto *group = new QGroupBox(tr("Curve editing"), this);
+        auto *form = new QFormLayout(group);
+        m_newSegments = new QComboBox(group);
+        m_newSegments->addItem(tr("Linear"));
+        m_newSegments->addItem(tr("Bézier (curved)"));
+        m_newSegments->setToolTip(tr("Curve type of the segments next to a newly added node. "
+                                     "Existing segments can be changed in their context menu or in the Node dock."));
+        m_newSegments->setCurrentIndex(m_settings.value("canvas/newSegmentsBezier", false).toBool() ? 1 : 0);
+        form->addRow(tr("New segments:"), m_newSegments);
+        // Before the spacer and the buttons
+        ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->count()-2, group);
+    }
+
     connect(ui->bOk, SIGNAL(clicked()), this, SLOT(accept()));
     connect(ui->bCancel, SIGNAL(clicked()), this, SLOT(reject()));
     connect(ui->bBuildFlow, SIGNAL(clicked()), this, SLOT(slotBrowseFlow()));
@@ -119,6 +137,8 @@ void PreferencesDialog::accept()
     } else {
         qDebug() << "Not a valid ffmpeg/avconv executable: " << ui->ffmpeg->text();
     }
+
+    m_settings.setValue("canvas/newSegmentsBezier", m_newSegments->currentIndex() == 1);
 
     // Store the values right now
     m_settings.sync();

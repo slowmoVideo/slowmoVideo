@@ -16,6 +16,9 @@ private slots:
     void initTestCase();
     void cleanupTestCase();
     void slotTestHandles();
+    void slotTestSnapSetting();
+    void slotTestPrecision();
+    void slotTestInvalidFps();
     void init();
     void cleanup();
 

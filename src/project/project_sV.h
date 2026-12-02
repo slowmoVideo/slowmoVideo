@@ -12,6 +12,7 @@ the Free Software Foundation, either version 3 of the License, or
 #define PROJECT_SV_H
 
 #include "tag_sV.h"
+#include "curveEdit_sV.h"
 #include "nodeList_sV.h"
 #include "renderPreferences_sV.h"
 #include "../lib/defs_sV.hpp"
@@ -37,6 +38,7 @@ class QProcess;
 class QRegExp;
 class QTimer;
 class WorkerFlow;
+class QUndoStack;
 
 /**
   \brief slowmoVideo project holding all important information.
@@ -74,6 +76,21 @@ public:
     AbstractFlowSource_sV* flowSource() { return m_flowSource; }
     NodeList_sV *nodes() const { return m_nodes; }
     QList<Tag_sV> *tags() const { return m_tags; }
+
+    /// Undo history of curve and tag edits (see CurveState_sV)
+    QUndoStack *undoStack() const { return m_undoStack; }
+    /// Current nodes and tags, for undo
+    CurveState_sV curveState() const;
+    /// Replaces nodes and tags (undo/redo) and emits curveRestored().
+    void restoreCurveState(const CurveState_sV &state);
+    /**
+      Adds an undo step for an edit that has already been applied, if it changed
+      something compared to \c before. Emits curveEdited().
+      \return true if a step was added
+      */
+    bool pushCurveEdit(const QString &text, const CurveState_sV &before);
+    /// Sets the snapping grids of the node list from the render and source frame rates.
+    void updateSnapGrid();
     ShutterFunctionList_sV* shutterFunctions() { return m_shutterFunctions; }
     MotionBlur_sV *motionBlur() { return m_motionBlur; }
 
@@ -121,6 +138,12 @@ public:
     QList<NodeList_sV::PointerWithDistance> objectsNear(QPointF pos, qreal tmaxdist) const;
 
 
+signals:
+    /// Nodes and tags were replaced by undo or redo; pointers to nodes and tags are invalid.
+    void curveRestored();
+    /// An edit of nodes or tags was recorded with pushCurveEdit().
+    void curveEdited();
+
 public:
     /// Reload the flow source in case the user changed the default (preferred) method.
     void reloadFlowSource();
@@ -141,6 +164,7 @@ private:
 
     NodeList_sV *m_nodes;
     QList<Tag_sV> *m_tags;
+    QUndoStack *m_undoStack;
     //TODO: remove this
     RenderTask_sV *m_renderTask;
     ShutterFunctionList_sV *m_shutterFunctions;

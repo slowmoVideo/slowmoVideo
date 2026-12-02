@@ -28,11 +28,14 @@ namespace Ui {
 #include <QtCore/QTime>
 #include <QtCore/QThread>
 #include <QSettings>
+#include <QUndoGroup>
 
 class Canvas;
 class ProgressDialog;
 class QShortcut;
 class QSignalMapper;
+class QActionGroup;
+class NodeDock;
 
 namespace Ui {
     class MainWindow;
@@ -81,7 +84,15 @@ private:
     QDockWidget *m_wCurveMonitorDock;
     RenderPreview* m_wRenderPreview;
     QDockWidget *m_wRenderPreviewDock;
-    QList<QAction*> m_widgetActions;
+    NodeDock *m_wNodeDock;
+    QDockWidget *m_wNodeDockDock;
+
+    /// Undo history of the open project (one stack per project)
+    QUndoGroup m_undoGroup;
+    QAction *m_aSnapToFrames;
+    QAction *m_aToolSelect;
+    QAction *m_aToolMove;
+    QActionGroup *m_toolGroup;
 
     ProgressDialog *m_progressDialog;
     ProgressDialog *m_renderProgressDialog;
@@ -94,6 +105,7 @@ private:
 
     void createDockWindows();
     void createActions();
+    void createEditMenu();
     
 	void loadProject(QString path);
     void loadProject(Project_sV *project);

@@ -32,6 +32,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <cmath>
 
 #include <QFile>
+#include <QUndoStack>
 #include <QSettings>
 #include <QThread>
 
@@ -87,6 +88,7 @@ void Project_sV::init()
     reloadFlowSource();
     m_tags = new QList<Tag_sV>();
     m_nodes = new NodeList_sV();
+    m_undoStack = new QUndoStack(this);
     m_shutterFunctions = new ShutterFunctionList_sV(m_nodes);
     m_renderTask = nullptr;
 
@@ -123,6 +125,49 @@ Project_sV::~Project_sV()
     delete m_tags;
     delete m_nodes;
     delete m_shutterFunctions;
+}
+
+CurveState_sV Project_sV::curveState() const
+{
+    // Deep copies: an implicitly shared copy would make the live lists detach on the next
+    // edit, and pointers to nodes or tags taken before (e.g. the node being dragged) would
+    // then point into the snapshot instead of the project.
+    CurveState_sV state;
+    state.nodes.reserve(m_nodes->size());
+    for (const Node_sV &node : m_nodes->nodes()) {
+        state.nodes.append(node);
+        state.nodes.last().select(node.selected()); // not copied by Node_sV
+    }
+    state.tags.reserve(m_tags->size());
+    for (const Tag_sV &tag : *m_tags) {
+        state.tags.append(tag);
+    }
+    return state;
+}
+
+void Project_sV::restoreCurveState(const CurveState_sV &state)
+{
+    m_nodes->setNodes(state.nodes);
+    *m_tags = state.tags;
+    emit curveRestored();
+}
+
+bool Project_sV::pushCurveEdit(const QString &text, const CurveState_sV &before)
+{
+    CurveState_sV after = curveState();
+    if (after.sameAs(before)) {
+        return false;
+    }
+    m_undoStack->push(new CurveEditCommand_sV(this, text, before, after));
+    emit curveEdited();
+    return true;
+}
+
+void Project_sV::updateSnapGrid()
+{
+    const Fps_sV *sourceFps = m_frameSource != nullptr ? m_frameSource->fps() : nullptr;
+    m_nodes->setSnapFps(m_preferences->renderFPS().fps(),
+                        sourceFps != nullptr ? sourceFps->fps() : 0);
 }
 
 void Project_sV::reloadFlowSource()
@@ -219,8 +264,8 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
         std::cout << m_nodes->startTime() << " -- " << outTime << " -- " << m_nodes->endTime() << std::endl;
         std::cout.flush();
 #endif
-        qDebug() << "Output time out of bounds";
-        Q_ASSERT(false);
+        throw Error_sV(tr("Output time %1 s is outside of the curve (%2 s to %3 s).")
+                       .arg(outTime).arg(m_nodes->startTime()).arg(m_nodes->endTime()));
     }
 
     float sourceTime = m_nodes->sourceTime(outTime);
@@ -234,9 +279,8 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
     float sourceFrame = sourceTimeToFrame(sourceTime);
 
     int leftIndex = m_nodes->find(outTime);
-    if (leftIndex < 0) {
-        qDebug() << "left node is not here!";
-        Q_ASSERT(false);
+    if (leftIndex < 0 || m_nodes->size() < 2) {
+        throw Error_sV(tr("Cannot render output time %1 s: the curve needs at least two nodes.").arg(outTime));
     }
     if (leftIndex == m_nodes->size()-1) {
         // outTime is at the very end of the node.
@@ -278,8 +322,11 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
 
 FlowField_sV* Project_sV::requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false)
 {
-    Q_ASSERT(leftFrame < m_frameSource->framesCount());
-    Q_ASSERT(rightFrame < m_frameSource->framesCount());
+    if (leftFrame < 0 || rightFrame < 0
+            || leftFrame >= m_frameSource->framesCount() || rightFrame >= m_frameSource->framesCount()) {
+        throw FlowBuildingError(tr("Cannot build optical flow from frame %1 to %2: the source has %3 frames.")
+                                .arg(leftFrame).arg(rightFrame).arg(m_frameSource->framesCount()));
+    }
     if (dynamic_cast<EmptyFrameSource_sV*>(m_frameSource) == nullptr) {
 
         FlowSourceV3D_sV *v3d;
