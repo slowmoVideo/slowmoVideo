@@ -65,7 +65,7 @@ linuxdeploy-x86_64.AppImage \
 
 # Bundled ffmpeg: added after linuxdeploy, which must not touch the static binaries.
 # slowmoVideo finds it next to its own executable (AvconvInfo::ffmpegExecutable).
-install -m 755 "$FFMPEG_DIR/bin/ffmpeg" "$FFMPEG_DIR/bin/ffprobe" "$APPDIR/usr/bin/"
+install -m 755 "$FFMPEG_DIR/bin/ffmpeg" "$APPDIR/usr/bin/"
 FFMPEG_DOC="$APPDIR/usr/share/doc/ffmpeg"
 mkdir -p "$FFMPEG_DOC"
 install -m 644 "$FFMPEG_DIR/LICENSE.txt" "$FFMPEG_DOC/LICENSE.txt"
@@ -78,7 +78,7 @@ FFMPEG_COMMIT=$(sed -n 's/^ffmpeg-n[^-]*-[0-9]*-g\([0-9a-f]*\)-.*/\1/p' <<< "$FF
 cat > "$FFMPEG_DOC/SOURCE.md" <<EOF
 # ffmpeg in this AppImage
 
-This AppImage contains \`ffmpeg\` and \`ffprobe\` from FFmpeg-Builds, licensed under the
+This AppImage contains \`ffmpeg\` from FFmpeg-Builds, licensed under the
 GNU General Public License version 3 (see LICENSE.txt).
 
 - Version: $FFMPEG_VERSION
