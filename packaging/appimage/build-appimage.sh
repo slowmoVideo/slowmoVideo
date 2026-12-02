@@ -48,7 +48,7 @@ for exe in "$APPDIR"/usr/bin/*; do
     executables+=(--executable "$exe")
 done
 # On linuxdeploy's excludelist, but missing on minimal systems (e.g. a Debian 13 container),
-# and needed by bundled libraries (Kerberos via OpenCV/GDAL/curl, libgcrypt).
+# and needed by bundled libraries (Kerberos via Qt Network, libgcrypt via D-Bus/libsystemd).
 # --library deploys them anyway.
 libraries=()
 for lib in libcom_err.so.2 libgpg-error.so.0; do

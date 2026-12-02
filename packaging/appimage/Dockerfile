@@ -2,7 +2,9 @@
 #
 # Ubuntu 24.04 is the base: the AppImage runs on distributions with glibc >= 2.39
 # (Ubuntu 24.04+, Debian 13+, Fedora 40+). Qt comes from the official binaries via
-# aqtinstall, because Ubuntu 24.04 ships Qt 6.4 only. OpenCV 4.6 with optflow comes from apt.
+# aqtinstall, because Ubuntu 24.04 ships Qt 6.4 only. OpenCV is built from source with only
+# the modules slowmoVideo needs; Ubuntu's build pulls in GDAL, poppler, HDF5, database clients
+# etc. (about 115 MB more in the AppImage).
 #
 # Usage (from the repository root):
 #   docker build -t slowmovideo-appimage packaging/appimage
@@ -14,17 +16,47 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8
 
-# Build tools, OpenCV, and the system libraries the Qt binaries and their xcb plugin need
+# Build tools, OpenCV's dependencies, and the system libraries the Qt binaries and their xcb
+# plugin need
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential cmake ninja-build git pkg-config ca-certificates curl xz-utils file \
         python3 python3-venv \
-        libopencv-dev libopencv-contrib-dev \
+        libpng-dev libjpeg-turbo8-dev zlib1g-dev libtbb-dev \
         libgl-dev libegl-dev libglib2.0-0t64 libfontconfig1 libfreetype6 libdbus-1-3 \
         libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libxcb1 libxcb-cursor0 libxcb-icccm4 \
         libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
         libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libxcb-glx0 \
         libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     && rm -rf /var/lib/apt/lists/*
+
+# OpenCV with the modules slowmoVideo uses (core, imgproc, imgcodecs, video, optflow) and their
+# dependencies. imgcodecs reads what Qt reads (PNG, JPEG, BMP, PNM): image-sequence projects pass
+# the original files to cv::imread. TBB as parallel framework (pthreads was 3 % slower).
+ARG OPENCV_VERSION=4.14.0
+ARG OPENCV_SHA256=ee8fb9b30eb60850431b4656447080e3737b56e45719c92b67f245950609f86e
+ARG OPENCV_CONTRIB_SHA256=4f17abd1bc7f88e19c3380c8de7cbf2d863aced5b5ee8d8934cc7902b67d42c9
+RUN cd /tmp \
+    && curl -fsSL -o opencv.tar.gz "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" \
+    && curl -fsSL -o opencv_contrib.tar.gz "https://github.com/opencv/opencv_contrib/archive/refs/tags/${OPENCV_VERSION}.tar.gz" \
+    && echo "${OPENCV_SHA256}  opencv.tar.gz" | sha256sum -c - \
+    && echo "${OPENCV_CONTRIB_SHA256}  opencv_contrib.tar.gz" | sha256sum -c - \
+    && tar -xzf opencv.tar.gz && tar -xzf opencv_contrib.tar.gz \
+    && cmake -S "opencv-${OPENCV_VERSION}" -B opencv-build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
+        -DOPENCV_EXTRA_MODULES_PATH="/tmp/opencv_contrib-${OPENCV_VERSION}/modules" \
+        -DBUILD_LIST=core,imgproc,imgcodecs,video,calib3d,features2d,flann,ximgproc,optflow \
+        -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF \
+        -DBUILD_DOCS=OFF -DBUILD_JAVA=OFF -DBUILD_opencv_python3=OFF -DOPENCV_GENERATE_PKGCONFIG=OFF \
+        -DWITH_PNG=ON -DBUILD_PNG=OFF -DWITH_JPEG=ON -DBUILD_JPEG=OFF -DWITH_IMGCODEC_PXM=ON \
+        -DWITH_TIFF=OFF -DWITH_WEBP=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_OPENEXR=OFF \
+        -DWITH_IMGCODEC_HDR=OFF -DWITH_IMGCODEC_SUNRASTER=OFF -DWITH_IMGCODEC_PFM=OFF \
+        -DWITH_AVIF=OFF -DWITH_JPEGXL=OFF -DWITH_SPNG=OFF \
+        -DWITH_GDAL=OFF -DWITH_GDCM=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF -DWITH_V4L=OFF \
+        -DWITH_GTK=OFF -DWITH_QT=OFF -DWITH_VTK=OFF -DWITH_OPENGL=OFF -DWITH_PROTOBUF=OFF \
+        -DWITH_EIGEN=OFF -DWITH_LAPACK=OFF -DWITH_OPENMP=OFF -DWITH_VA=OFF -DWITH_VA_INTEL=OFF \
+        -DWITH_1394=OFF -DWITH_CUDA=OFF -DWITH_TBB=ON -DWITH_IPP=ON -DWITH_OPENCL=ON \
+    && cmake --build opencv-build && cmake --install opencv-build && ldconfig \
+    && rm -rf /tmp/opencv*
 
 # Qt from the official binaries. The default package contains qtbase, qtdeclarative (Qml)
 # and qttools (LinguistTools).
