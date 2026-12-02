@@ -81,12 +81,7 @@ rm -rf $RPM_BUILD_ROOT
 %files
 %defattr(-,root,root,-)
 %doc README.md todo.org
-%{_bindir}/slowmoFlowEdit
-%{_bindir}/slowmoInterpolate
-%{_bindir}/slowmoRenderer
-%{_bindir}/slowmoUI
-%{_bindir}/slowmoVideoInfo
-%{_bindir}/slowmoVisualizeFlow
+%{_bindir}/slowmoVideo
 %{_bindir}/slowmoFlowBuilder
 %{_libdir}/libV3D.so
 

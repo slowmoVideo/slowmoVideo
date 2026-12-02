@@ -1,6 +1,11 @@
 #include "testProject_sV.h"
 
 #include "../project/project_sV.h"
+#include "../project/projectPreferences_sV.h"
+#include "../project/renderTask_sV.h"
+#include "../project/imagesRenderTarget_sV.h"
+#include "../project/exportVideoRenderTarget.h"
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QDebug>
 #include <QUndoStack>
 
@@ -151,4 +156,98 @@ void TestProject_sV::slotTestSnapshotIsDeepCopy()
     m_project->undoStack()->undo();
     QVERIFY(!m_project->nodes()->at(0).selected());
     QVERIFY(m_project->nodes()->at(1).selected());
+}
+
+namespace {
+/// Project with nodes from 1 s to 5 s and an output tag at 2.5 s, in a temporary folder
+/// (the video render target creates a folder in the project folder)
+Project_sV *renderProject(const QTemporaryDir &dir)
+{
+    Project_sV *project = new Project_sV(dir.path());
+    project->nodes()->add(Node_sV(1, 42));
+    project->nodes()->add(Node_sV(5, 21));
+    project->tags()->append(Tag_sV(4.5, "sourceLabel", TagAxis_Source));
+    project->tags()->append(Tag_sV(2.5, "outputLabel", TagAxis_Output));
+    return project;
+}
+}
+
+void TestProject_sV::slotTestRenderTaskFromPreferences()
+{
+    QTemporaryDir dir;
+    QScopedPointer<Project_sV> project(renderProject(dir));
+    ProjectPreferences_sV *prefs = project->preferences();
+
+    // New projects have no render target until the dialog is accepted: video, full curve
+    prefs->renderTarget() = "";
+    prefs->videoFilename() = dir.filePath("out.mp4");
+    prefs->renderFPS() = Fps_sV(25, 1);
+    {
+        QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project.data()));
+        QVERIFY(dynamic_cast<exportVideoRenderTarget*>(task->renderTarget()) != nullptr);
+        QVERIFY(task->timeStart() == 1);
+        QVERIFY(task->timeEnd() == 5);
+        QVERIFY(task->fps().num == 25 && task->fps().den == 1);
+    }
+
+    // Images, time section
+    prefs->renderTarget() = "images";
+    prefs->imagesOutputDir() = dir.filePath("frames");
+    prefs->imagesFilenamePattern() = "f-%1.png";
+    prefs->renderSectionMode() = "time";
+    prefs->renderStartTime() = "t:2";
+    prefs->renderEndTime() = "t:4";
+    {
+        QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project.data()));
+        QVERIFY(dynamic_cast<ImagesRenderTarget_sV*>(task->renderTarget()) != nullptr);
+        QVERIFY(task->timeStart() == 2);
+        QVERIFY(task->timeEnd() == 4);
+    }
+
+    // Tag section; "<End>" (the combo box entry) is the end of the curve
+    prefs->renderSectionMode() = "tags";
+    prefs->renderStartTag() = "outputLabel";
+    prefs->renderEndTag() = "<End>";
+    {
+        QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project.data()));
+        QVERIFY(task->timeStart() == qreal(2.5));
+        QVERIFY(task->timeEnd() == 5);
+    }
+}
+
+void TestProject_sV::slotTestRenderTaskFromInvalidPreferences()
+{
+    QTemporaryDir dir;
+    QScopedPointer<Project_sV> project(renderProject(dir));
+    ProjectPreferences_sV *prefs = project->preferences();
+    prefs->videoFilename() = dir.filePath("out.mp4");
+
+    auto fails = [&project]() {
+        try {
+            delete RenderTask_sV::fromProjectPreferences(project.data());
+        } catch (Error_sV &) {
+            return true;
+        }
+        return false;
+    };
+
+    prefs->renderTarget() = "dvd";
+    QVERIFY(fails());
+
+    prefs->renderTarget() = "images";
+    prefs->imagesOutputDir() = dir.path();
+    prefs->imagesFilenamePattern() = "frame.png";      // no %1
+    QVERIFY(fails());
+    prefs->imagesFilenamePattern() = "f-%1.png";
+    QVERIFY(!fails());
+
+    prefs->renderSectionMode() = "tags";
+    prefs->renderStartTag() = "sourceLabel";           // input axis, not output
+    prefs->renderEndTag() = "<End>";
+    QVERIFY(fails());
+
+    prefs->renderSectionMode() = "time";
+    prefs->renderStartTime() = "t:4";
+    prefs->renderEndTime() = "t:2";                    // ends before it starts
+    QVERIFY(fails());
 }

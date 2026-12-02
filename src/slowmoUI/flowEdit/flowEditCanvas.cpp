@@ -1,5 +1,5 @@
 /*
-slowmoFlowEdit is a user interface for editing slowmoVideo's Optical Flow files.
+The flow editor is a user interface for editing slowmoVideo's Optical Flow files.
 Copyright (C) 2011  Simon A. Eugster (Granjow)  <simon.eu@gmail.com>
 
 This program is free software: you can redistribute it and/or modify
@@ -56,6 +56,8 @@ void FlowEditCanvas::setAmplification(float val)
 	//qDebug() << "setAmplification: " << val;
     Q_ASSERT(val > 0);
     m_boost = val;
+    QSignalBlocker blocker(ui->amplification);
+    ui->amplification->setValue(qRound(val));
     repaintFlow();
 }
 
@@ -107,11 +109,10 @@ void FlowEditCanvas::slotRectDrawn(QRectF imageRect)
 
 void FlowEditCanvas::slotLoadFlow(QString filename)
 {
-    if (m_flowField != NULL) {
-        delete m_flowField;
-        m_flowField = NULL;
-    }
-    m_flowField = FlowRW_sV::load(filename.toStdString());
+    // Throws FlowRW_sV::FlowRWError; the current flow stays when the file cannot be read
+    FlowField_sV *field = FlowRW_sV::load(filename.toStdString());
+    delete m_flowField;
+    m_flowField = field;
     m_flowFilename = filename;
 
     repaintFlow();

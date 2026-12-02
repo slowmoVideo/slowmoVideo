@@ -17,6 +17,9 @@
 #include "project_sV.h"
 #include "nodeList_sV.h"
 #include "../lib/defs_sV.hpp"
+#include "projectPreferences_sV.h"
+#include "imagesRenderTarget_sV.h"
+#include "exportVideoRenderTarget.h"
 
 RenderTask_sV::RenderTask_sV(Project_sV *project) :
 //m_project(project),
@@ -36,6 +39,88 @@ m_prevTime(-1)
     
     _working =false;
     
+}
+
+namespace {
+/// Output time of a render section tag. "<Start>" and "<End>" (or a translation)
+/// stand for the start or end of the curve.
+qreal tagTime(const Project_sV *project, const QString &name, bool start)
+{
+    for (const Tag_sV &tag : *project->tags()) {
+        if (tag.axis() == TagAxis_Output && tag.description() == name) {
+            return tag.time();
+        }
+    }
+    if (name.isEmpty() || (name.startsWith("<") && name.endsWith(">"))) {
+        return start ? project->nodes()->startTime() : project->nodes()->endTime();
+    }
+    throw Error_sV(QObject::tr("The render section starts or ends at the tag \"%1\", but the curve has no output tag with this name.").arg(name));
+}
+}
+
+RenderTask_sV *RenderTask_sV::fromProjectPreferences(Project_sV *project) noexcept(false)
+{
+    ProjectPreferences_sV *prefs = project->preferences();
+    if (project->nodes()->size() < 2) {
+        throw Error_sV(QObject::tr("The curve needs at least two nodes to be rendered."));
+    }
+
+    // Empty until the rendering dialog is accepted once; the dialog then preselects video
+    const QString target = prefs->renderTarget().isEmpty() ? QString("video") : prefs->renderTarget();
+    if (target == "images") {
+        if (prefs->imagesOutputDir().isEmpty()) {
+            throw Error_sV(QObject::tr("No output folder set for the image sequence."));
+        }
+        if (!prefs->imagesFilenamePattern().contains("%1")) {
+            throw Error_sV(QObject::tr("The file name pattern \"%1\" for the image sequence must contain %2 for the frame number.")
+                           .arg(prefs->imagesFilenamePattern(), "%1"));
+        }
+    } else if (target == "video") {
+        if (prefs->videoFilename().isEmpty()) {
+            throw Error_sV(QObject::tr("No output video file set."));
+        }
+    } else {
+        throw Error_sV(QObject::tr("Unknown render target \"%1\" (video or images).").arg(target));
+    }
+
+    // Section, checked before the task exists
+    qreal start = project->nodes()->startTime();
+    qreal end = project->nodes()->endTime();
+    const QString mode = prefs->renderSectionMode();
+    if (mode == "time") {
+        start = project->toOutTime(prefs->renderStartTime(), prefs->renderFPS());
+        end = project->toOutTime(prefs->renderEndTime(), prefs->renderFPS());
+    } else if (mode == "tags") {
+        start = tagTime(project, prefs->renderStartTag(), true);
+        end = tagTime(project, prefs->renderEndTag(), false);
+    }
+    start = qMax(start, project->nodes()->startTime());
+    end = qMin(end, project->nodes()->endTime());
+    if (end <= start) {
+        throw Error_sV(QObject::tr("The render section is empty: it ends (%1 s) before it starts (%2 s).")
+                       .arg(end).arg(start));
+    }
+
+    RenderTask_sV *task = new RenderTask_sV(project);
+    task->renderPreferences().setFps(prefs->renderFPS());
+    task->renderPreferences().size = prefs->renderFrameSize();
+    task->renderPreferences().interpolation = prefs->renderInterpolationType();
+    task->renderPreferences().motionblur = prefs->renderMotionblurType();
+    task->setTimeRange(start, end);
+
+    if (target == "images") {
+        ImagesRenderTarget_sV *renderTarget = new ImagesRenderTarget_sV(task);
+        renderTarget->setFilenamePattern(prefs->imagesFilenamePattern());
+        renderTarget->setTargetDir(prefs->imagesOutputDir());
+        renderTarget->setSkipExisting(prefs->imagesSkipExisting());
+        task->setRenderTarget(renderTarget);
+    } else {
+        exportVideoRenderTarget *renderTarget = new exportVideoRenderTarget(task);
+        renderTarget->setTargetFile(prefs->videoFilename());
+        renderTarget->setVcodec(prefs->videoCodec());
+        task->setRenderTarget(renderTarget);
+    }
+    return task;
 }
 
 //TODO:

@@ -29,6 +29,15 @@ public:
     ~RenderTask_sV();
 
     /**
+     * Builds a render task from the render settings stored in the project
+     * (target, frame rate, size, interpolation, motion blur, section), as the
+     * rendering dialog saves them. Used by the GUI and by `slowmoVideo render`.
+     * The optical flow parameters are not part of it.
+     * \throws Error_sV if the settings are incomplete or invalid
+     */
+    static RenderTask_sV *fromProjectPreferences(Project_sV *project) noexcept(false);
+
+    /**
      * Requests the process to start
      *
      * It is thread safe as it uses #mutex to protect access to #_working variable.
@@ -46,6 +55,10 @@ public:
     void setTimeRange(QString start, QString end);
 
     QDir getRenderDirectory();
+
+    qreal timeStart() const { return m_timeStart; }
+    qreal timeEnd() const { return m_timeEnd; }
+    AbstractRenderTarget_sV *renderTarget() const { return m_renderTarget; }
 
     /// Rendered frames per second
     Fps_sV fps() { return m_prefs.fps(); }

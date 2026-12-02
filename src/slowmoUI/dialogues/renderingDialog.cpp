@@ -208,78 +208,23 @@ RenderTask_sV* RenderingDialog::buildTask()
 
     ProjectPreferences_sV *prefs = m_project->preferences();
 
-    const QString imagesOutputDir = ui->imagesOutputDir->text();
-    const QString imagesFilenamePattern = ui->imagesFilenamePattern->text();
-
-    RenderTask_sV *task = new RenderTask_sV(m_project);
-    task->renderPreferences().setFps(prefs->renderFPS());
-    task->renderPreferences().size = prefs->renderFrameSize();
-    task->renderPreferences().interpolation = prefs->renderInterpolationType();
-    task->renderPreferences().motionblur = prefs->renderMotionblurType();
-
-
-    if (ui->radioImages->isChecked()) {
-        ImagesRenderTarget_sV *renderTarget = new ImagesRenderTarget_sV(task);
-        renderTarget->setFilenamePattern(imagesFilenamePattern);
-        renderTarget->setTargetDir(imagesOutputDir);
-        renderTarget->setSkipExisting(m_skipExisting->isChecked());
-        task->setRenderTarget(renderTarget);
-    } else if (ui->radioVideo->isChecked()) {
-        exportVideoRenderTarget *renderTarget = new exportVideoRenderTarget(task);
-        // check if file exist
-        QFile filetest(ui->videoOutputFile->text());
-        if (filetest.exists()) {
-            int r = QMessageBox::warning(this, tr("slowmoUI"),
-                tr("The file already exist.\n"
-                "Do you want to overwrite it ?"),
-                QMessageBox::Yes | QMessageBox::No);
-            if (r == QMessageBox::Yes) {
-            filetest.remove();
-            } else {
-            //TODO:  maybe should delete task ?
-            return 0;
-            }
+    if (prefs->renderTarget() == "video" && QFile::exists(prefs->videoFilename())) {
+        int r = QMessageBox::warning(this, tr("slowmoVideo"),
+                                     tr("The file %1 already exists.\nDo you want to overwrite it?").arg(prefs->videoFilename()),
+                                     QMessageBox::Yes | QMessageBox::No);
+        if (r != QMessageBox::Yes) {
+            return nullptr;
         }
-        renderTarget->setTargetFile(ui->videoOutputFile->text());
-        renderTarget->setVcodec(ui->vcodec->text());
-        task->setRenderTarget(renderTarget);
-    } else {
-        qDebug() << "Render target is neither images nor video. Not implemented?";
-        Q_ASSERT(false);
+        QFile::remove(prefs->videoFilename());
     }
 
-    if (ui->radioTagSection->isChecked()) {
-        bool b;
-        qreal start = ui->cbStartTag->itemData(ui->cbStartTag->currentIndex()).toFloat(&b);
-        Q_ASSERT(b);
-        qreal end = ui->cbEndTag->itemData(ui->cbEndTag->currentIndex()).toFloat(&b);
-        Q_ASSERT(b);
-        qDebug() << QString("Rendering tag section from %1 (%2) to %3 (%4)")
-                    .arg(ui->cbStartTag->currentText())
-                    .arg(start).arg(ui->cbEndTag->currentText()).arg(end);
-        Q_ASSERT(start <= end);
-        task->setTimeRange(start, end);
-    } else if (ui->radioSection->isChecked()) {
-        qDebug() << QString("Rendering time section from %1 to %3")
-                    .arg(ui->cbStartTag->currentText())
-                    .arg(ui->cbEndTag->currentText());
-        task->setTimeRange(ui->timeStart->text(), ui->timeEnd->text());
-    }
-
-    QString mode;
-    if (ui->radioFullProject->isChecked()) {
-        mode = "full";
-    } else if (ui->radioSection->isChecked()) {
-        mode = "time";
-        m_project->preferences()->renderStartTime() = ui->timeStart->text();
-        m_project->preferences()->renderEndTime() = ui->timeEnd->text();
-    } else if (ui->radioTagSection->isChecked()) {
-        mode = "tags";
-        m_project->preferences()->renderStartTag() = ui->cbStartTag->currentText();
-        m_project->preferences()->renderEndTag() = ui->cbEndTag->currentText();
-    } else {
-        qDebug() << "No section mode selected?";
-        Q_ASSERT(false);
+    // Same settings → same task as `slowmoVideo render <project>`
+    RenderTask_sV *task = nullptr;
+    try {
+        task = RenderTask_sV::fromProjectPreferences(m_project);
+    } catch (Error_sV &err) {
+        QMessageBox::warning(this, tr("Cannot render"), err.message());
+        return nullptr;
     }
 
     // set optical flow parameters

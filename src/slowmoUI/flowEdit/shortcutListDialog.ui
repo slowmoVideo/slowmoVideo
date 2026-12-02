@@ -23,7 +23,7 @@
    <item>
     <widget class="QLabel" name="shortcuts">
      <property name="text">
-      <string notr="true">TextLabel</string>
+      <string notr="true"/>
      </property>
     </widget>
    </item>

@@ -18,6 +18,8 @@ private slots:
     void slotTsetPositionExpressions();
     void slotTestUndo();
     void slotTestSnapshotIsDeepCopy();
+    void slotTestRenderTaskFromPreferences();
+    void slotTestRenderTaskFromInvalidPreferences();
     void init();
     void cleanup();
 

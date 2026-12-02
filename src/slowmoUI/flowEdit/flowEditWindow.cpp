@@ -1,5 +1,5 @@
 /*
-slowmoFlowEdit is a user interface for editing slowmoVideo's Optical Flow files.
+The flow editor is a user interface for editing slowmoVideo's Optical Flow files.
 Copyright (C) 2011  Simon A. Eugster (Granjow)  <simon.eu@gmail.com>
 
 This program is free software: you can redistribute it and/or modify
@@ -8,8 +8,8 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
-#include "mainwindow.h"
-#include "ui_mainwindow.h"
+#include "flowEditWindow.h"
+#include "ui_flowEditWindow.h"
 
 
 #include <QtCore>
@@ -27,19 +27,19 @@ the Free Software Foundation, either version 3 of the License, or
 
 #define MAX_SEARCH_SHIFT 500
 
-MainWindow::MainWindow(QWidget *parent) :
+FlowEditWindow::FlowEditWindow(const QString &flowFile, QWidget *parent) :
     QMainWindow(parent),
-    ui(new Ui::MainWindow),
+    ui(new Ui::FlowEditWindow),
     m_cs(this)
 {
     ui->setupUi(this);
 
-    restoreGeometry(m_settings.value("geometry").toByteArray());
-    restoreState(m_settings.value("windowState").toByteArray());
+    restoreGeometry(m_settings.value("flowEdit/geometry").toByteArray());
+    restoreState(m_settings.value("flowEdit/windowState").toByteArray());
 
     m_canvas = new FlowEditCanvas(this);
     setCentralWidget(m_canvas);
-    m_canvas->setAmplification(m_settings.value("view/amplify", 1.0).toFloat());
+    m_canvas->setAmplification(m_settings.value("flowEdit/amplify", 1.0).toFloat());
 
     m_cs.addShortcut("o", OPEN, "Open flow file");
     m_cs.addShortcut("s-s", SAVE, "Save");
@@ -68,44 +68,50 @@ MainWindow::MainWindow(QWidget *parent) :
 
 
     updateTitle();
-    if (m_settings.value("prevFlowFile", "").toString().length() != 0) {
-        loadFlow(m_settings.value("prevFlowFile", "").toString());
+    if (!flowFile.isEmpty()) {
+        loadFlow(flowFile);
+    } else if (QFileInfo(m_settings.value("flowEdit/prevFlowFile", "").toString()).isFile()) {
+        loadFlow(m_settings.value("flowEdit/prevFlowFile", "").toString());
+    }
+    if (m_lastFlowFile.isEmpty()) {
+        statusBar()->showMessage(tr("Open a flow file (.sVflow) with File → Open (Ctrl+O). "
+                                    "The flow files of a project are in its cache folder."));
     }
 
     qDebug() << "Shortcut list: " << m_cs.shortcutList();
 }
 
-MainWindow::~MainWindow()
+FlowEditWindow::~FlowEditWindow()
 {
     delete ui;
 }
 
-const CombinedShortcuts& MainWindow::shortcuts() const
+const CombinedShortcuts& FlowEditWindow::shortcuts() const
 {
     return m_cs;
 }
 
-void MainWindow::updateTitle()
+void FlowEditWindow::updateTitle()
 {
     QString file = m_lastFlowFile;
     if (file.length() == 0) {
-        file = "no file loaded";
+        file = tr("No file");
     }
-    setWindowTitle(QString("slowmo Flow Editor (%1)").arg(file));
+    setWindowTitle(tr("%1 – Flow Editor").arg(file));
 }
 
-void MainWindow::closeEvent(QCloseEvent *e)
+void FlowEditWindow::closeEvent(QCloseEvent *e)
 {
-    m_settings.setValue("geometry", saveGeometry());
-    m_settings.setValue("windowState", saveState());
+    m_settings.setValue("flowEdit/geometry", saveGeometry());
+    m_settings.setValue("flowEdit/windowState", saveState());
     if (m_lastFlowFile.length() > 0) {
-        m_settings.setValue("prevFlowFile", m_lastFlowFile);
+        m_settings.setValue("flowEdit/prevFlowFile", m_lastFlowFile);
     }
-    m_settings.setValue("view/amplify", m_canvas->amplification());
+    m_settings.setValue("flowEdit/amplify", m_canvas->amplification());
     QMainWindow::closeEvent(e);
 }
 
-QString MainWindow::nextFilename(QString originalName, int shift) const
+QString FlowEditWindow::nextFilename(QString originalName, int shift) const
 {
     if (false) {
         QStringList parts;
@@ -153,49 +159,59 @@ QString MainWindow::nextFilename(QString originalName, int shift) const
     }
 }
 
-void MainWindow::loadFlow(QString filename)
+void FlowEditWindow::loadFlow(QString filename)
 {
-    if (QFileInfo(filename).exists()) {
-        m_canvas->slotLoadFlow(filename);
-        m_lastFlowFile = filename;
-        updateTitle();
+    if (!QFileInfo(filename).isFile()) {
+        QMessageBox::warning(this, tr("Flow Editor"), tr("The flow file %1 does not exist.").arg(filename));
+        return;
     }
+    try {
+        m_canvas->slotLoadFlow(filename);
+    } catch (std::exception &err) {
+        QMessageBox::warning(this, tr("Flow Editor"), tr("Could not read the flow file %1:\n%2")
+                             .arg(filename, QString::fromStdString(err.what())));
+        return;
+    }
+    m_lastFlowFile = QFileInfo(filename).absoluteFilePath();
+    updateTitle();
 }
 
-void MainWindow::slotOpenFlow()
+void FlowEditWindow::slotOpenFlow()
 {
-    QFileDialog dialog(this, "Open flow file");
+    QFileDialog dialog(this, tr("Open flow file"));
     dialog.setAcceptMode(QFileDialog::AcceptOpen);
     dialog.setFileMode(QFileDialog::ExistingFile);
-    dialog.setNameFilter("Flow files (*.sVflow)");
-    if (m_settings.value("directories/lastFlowDir", "").toString().length() > 0) {
-        dialog.setDirectory(m_settings.value("directories/lastFlowDir", "").toString());
+    dialog.setNameFilter(tr("Flow files (*.sVflow)"));
+    if (!m_openDirectory.isEmpty() && QFileInfo(m_openDirectory).isDir()) {
+        dialog.setDirectory(m_openDirectory);
+    } else if (m_settings.value("flowEdit/lastFlowDir", "").toString().length() > 0) {
+        dialog.setDirectory(m_settings.value("flowEdit/lastFlowDir", "").toString());
     }
     if (dialog.exec() == QDialog::Accepted) {
-        m_settings.setValue("directories/lastFlowDir", QFileInfo(dialog.selectedFiles().at(0)).absolutePath());
+        m_settings.setValue("flowEdit/lastFlowDir", QFileInfo(dialog.selectedFiles().at(0)).absolutePath());
         loadFlow(dialog.selectedFiles().at(0));
         statusBar()->showMessage("Loaded " + m_lastFlowFile, 3000);
     }
 }
 
-void MainWindow::slotSaveFlow()
+void FlowEditWindow::slotSaveFlow()
 {
     statusBar()->showMessage("Saving ...", 3000);
     m_canvas->slotSaveFlow();
     statusBar()->showMessage("Saved " + m_lastFlowFile, 3000);
 }
 
-void MainWindow::slotNextFile()
+void FlowEditWindow::slotNextFile()
 {
     slotChangeFile(+1);
 }
 
-void MainWindow::slotPrevFile()
+void FlowEditWindow::slotPrevFile()
 {
     slotChangeFile(-1);
 }
 
-void MainWindow::slotChangeFile(int shift)
+void FlowEditWindow::slotChangeFile(int shift)
 {
     for (int i = 1; i < MAX_SEARCH_SHIFT; i++) {
         QString name = nextFilename(m_lastFlowFile, i*shift);
@@ -210,13 +226,13 @@ void MainWindow::slotChangeFile(int shift)
                          .arg(nextFilename(m_lastFlowFile, shift)).arg(MAX_SEARCH_SHIFT), QMessageBox::Ok);
 }
 
-void MainWindow::amplify(float val)
+void FlowEditWindow::amplify(float val)
 {
     m_canvas->setAmplification(val);
     statusBar()->showMessage(QString("Setting visual amplification to %1").arg(val), 3000);
 }
 
-void MainWindow::slotShortcutUsed(int id)
+void FlowEditWindow::slotShortcutUsed(int id)
 {
 /*
     if (id == BOOST1) {
@@ -248,7 +264,7 @@ void MainWindow::slotShortcutUsed(int id)
     }
 }
 
-void MainWindow::slotShowShortcuts()
+void FlowEditWindow::slotShowShortcuts()
 {
     ShortcutListDialog dialog(this);
     dialog.exec();

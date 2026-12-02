@@ -32,7 +32,7 @@ cmake --build build
 ctest --test-dir build
 
 # Run it
-build/src/slowmoUI/slowmoUI
+build/src/slowmoUI/slowmoVideo
 ```
 
 ### Building the AppImage
@@ -50,16 +50,6 @@ docker run --rm --user "$(id -u):$(id -g)" \
 # → dist/slowmoVideo-<version>-x86_64.AppImage
 ```
 
-The AppImage starts slowmoUI. The other tools are started with their name as the
-first argument:
-
-```bash
-./slowmoVideo-x86_64.AppImage                            # slowmoUI
-./slowmoVideo-x86_64.AppImage slowmoRenderer --help
-./slowmoVideo-x86_64.AppImage slowmoFlowEdit
-./slowmoVideo-x86_64.AppImage --tools                    # list all tools
-```
-
 GitHub Actions builds the AppImage for every `v*` tag and on demand
 (workflow *AppImage*).
 
@@ -72,6 +62,25 @@ slowmoVideo uses `ffmpeg` from the `PATH`.
 slowmoVideo is also available on [Flathub](https://flathub.org/apps/net.granjow.slowmovideo).
 
 
+### Usage
+
+slowmoVideo is one program. Without a command it starts the GUI:
+
+```bash
+slowmoVideo [project.sVproj]           # GUI
+slowmoVideo render project.sVproj      # render a project without the GUI
+slowmoVideo flowedit [file.sVflow]     # flow editor (also in the GUI: Project → Flow Editor)
+slowmoVideo --help
+slowmoVideo render --help
+```
+
+`render` uses the render settings saved in the project (Project → Render in the GUI)
+and extracts the source frames if needed. Options override the settings for this run, e.g.
+`--video out.mp4`, `--images <folder>`, `--fps 25`, `--start t:2 --end t:5`. Without a
+project, `--input clip.mp4 --speed 0.25 --video out.mp4` renders a video 4× slower.
+
+With the AppImage, use `./slowmoVideo-x86_64.AppImage` in place of `slowmoVideo`.
+
 ----
 
 *Content after here is not up-to-date. It may still work, but no guarantee!*
@@ -80,7 +89,7 @@ slowmoVideo is also available on [Flathub](https://flathub.org/apps/net.granjow.
 ## Translating
 
 Translations are the `.ts` files in `src/tr/`. The `.qm` files are generated during the build
-and embedded into slowmoUI. The Qt tools (`lupdate`, `linguist`) are in `/usr/lib/qt6/bin` on
+and embedded into slowmoVideo. The Qt tools (`lupdate`, `linguist`) are in `/usr/lib/qt6/bin` on
 Ubuntu (packages `qt6-tools-dev-tools` and `qt6-l10n-tools`).
 
 ### Adding your language

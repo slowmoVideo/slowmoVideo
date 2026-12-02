@@ -35,7 +35,7 @@
      <item>
       <widget class="QLabel" name="lblPos">
        <property name="text">
-        <string notr="true">TextLabel</string>
+        <string notr="true"/>
        </property>
       </widget>
      </item>
@@ -86,11 +86,17 @@
       <layout class="QVBoxLayout" name="verticalLayout">
        <item>
         <widget class="QSlider" name="amplification">
+         <property name="toolTip">
+          <string>Amplifies the colours, so that small motion becomes visible.</string>
+         </property>
          <property name="sizePolicy">
           <sizepolicy hsizetype="Fixed" vsizetype="Expanding">
            <horstretch>0</horstretch>
            <verstretch>0</verstretch>
           </sizepolicy>
+         </property>
+         <property name="minimum">
+          <number>1</number>
          </property>
          <property name="maximum">
           <number>20</number>
@@ -124,60 +130,41 @@
        </item>
        <item>
         <widget class="QGroupBox" name="groupBox">
-         <property name="sizePolicy">
-          <sizepolicy hsizetype="Fixed" vsizetype="Expanding">
-           <horstretch>0</horstretch>
-           <verstretch>0</verstretch>
-          </sizepolicy>
-         </property>
          <property name="title">
-          <string>tool</string>
+          <string>Tool</string>
          </property>
-         <widget class="QRadioButton" name="eyedropper">
-          <property name="geometry">
-           <rect>
-            <x>0</x>
-            <y>20</y>
-            <width>89</width>
-            <height>22</height>
-           </rect>
-          </property>
-          <property name="text">
-           <string>Eyedropper</string>
-          </property>
-         </widget>
-         <widget class="QRadioButton" name="picker">
-          <property name="geometry">
-           <rect>
-            <x>0</x>
-            <y>60</y>
-            <width>89</width>
-            <height>22</height>
-           </rect>
-          </property>
-          <property name="text">
-           <string>picker</string>
-          </property>
-         </widget>
-         <widget class="QRadioButton" name="average">
-          <property name="geometry">
-           <rect>
-            <x>0</x>
-            <y>40</y>
-            <width>89</width>
-            <height>22</height>
-           </rect>
-          </property>
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="text">
-           <string>average</string>
-          </property>
-         </widget>
+         <layout class="QVBoxLayout" name="toolLayout">
+          <item>
+           <widget class="QRadioButton" name="average">
+            <property name="text">
+             <string>Smooth</string>
+            </property>
+            <property name="toolTip">
+             <string>Drag a rectangle: its flow is replaced by values interpolated from the surroundings.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="eyedropper">
+            <property name="text">
+             <string>Pick vector</string>
+            </property>
+            <property name="toolTip">
+             <string>Click: picks the flow vector at this position for “Fill”.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="picker">
+            <property name="text">
+             <string>Fill</string>
+            </property>
+            <property name="toolTip">
+             <string>Drag a rectangle: it is filled with the picked flow vector.</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
         </widget>
        </item>
       </layout>

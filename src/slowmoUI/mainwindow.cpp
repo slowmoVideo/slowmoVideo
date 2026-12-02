@@ -50,7 +50,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/projectPreferences_sV.h"
 
 // for editing optical flow
-#include "flowEditCanvas.h"
+#include "flowEdit/flowEditWindow.h"
 
 #include "logbrowserdialog.h"
 
@@ -236,13 +236,13 @@ void MainWindow::createDockWindows()
     connect(m_aSnapToFrames, &QAction::toggled, this, [this](bool on) {
         m_project->preferences()->snapToFrames() = on;
     });
-    QAction *beforeFlow = ui->actionEdit_Flow;
-    ui->menuView->insertAction(beforeFlow, m_aSnapToFrames);
-    ui->menuView->insertSeparator(beforeFlow);
+    QAction *beforeDebug = ui->actionDebug_Window;
+    ui->menuView->insertAction(beforeDebug, m_aSnapToFrames);
+    ui->menuView->insertSeparator(beforeDebug);
     for (QDockWidget *dock : { m_wInputMonitorDock, m_wCurveMonitorDock, m_wRenderPreviewDock, m_wNodeDockDock }) {
-        ui->menuView->insertAction(beforeFlow, dock->toggleViewAction());
+        ui->menuView->insertAction(beforeDebug, dock->toggleViewAction());
     }
-    ui->menuView->insertSeparator(beforeFlow);
+    ui->menuView->insertSeparator(beforeDebug);
 }
 
 void MainWindow::createEditMenu()
@@ -561,7 +561,8 @@ void MainWindow::updateWindowTitle()
     if (m_projectPath.length() > 0) {
         project = m_projectPath;        
     }
-    setWindowTitle(QString("slowmo UI (%1) [*]").arg(project));
+    // The application display name ("slowmoVideo") is appended by Qt
+    setWindowTitle(QString("%1[*]").arg(project));
 }
 
 
@@ -719,41 +720,17 @@ void MainWindow::slotCloseFrameSourceProgress()
     m_project->buildCacheFlowSource();
 }
 
-#if 0
 /**
- *  load a flow file in edit window
- *
- *  @param filename <#filename description#>
- */
-void MainWindow::loadFlow(QString filename)
-{
-    if (QFileInfo(filename).exists()) {
-        m_canvas->slotLoadFlow(filename);
-        m_lastFlowFile = filename;
-        updateTitle();
-    }
-}
-#endif
-
-/**
- *  display the optical flow editor
+ *  Opens the flow editor in its own window, so that it can be placed on another screen (#190)
  */
 void MainWindow::slotShowFlowEditWindow()
 {
-//TODO: show window
-    qDebug() << "slotShowFlowEditWindow: No Yet Implemented";
-    #if 1
-    FlowEditCanvas* m_canvas;
-    m_canvas = new FlowEditCanvas(0);
-    m_canvas->show();
-    #endif
-#if 0
-    // dock it
-    QDockWidget *m_wflowMonitorDock = new QDockWidget(tr("Flow monitor"), this);
-    m_wflowMonitorDock->setWidget(m_canvas);
-    m_wflowMonitorDock->setObjectName("flowMonitor");
-    addDockWidget(Qt::TopDockWidgetArea, m_wflowMonitorDock);
-#endif 
+    FlowEditWindow *window = new FlowEditWindow();
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    if (m_project != nullptr) {
+        window->setOpenDirectory(m_project->getDirectory("cache", false).absolutePath());
+    }
+    window->show();
 }
 
 /**

@@ -40,13 +40,9 @@ APPDIR="$BUILD/AppDir"
 rm -rf "$APPDIR"
 DESTDIR="$APPDIR" cmake --install "$BUILD"
 
-# Bundle libraries and Qt plugins for every tool (#190), not only slowmoUI
+# Bundle libraries and Qt plugins
 export QMAKE="$QT_DIR/bin/qmake"
 export LD_LIBRARY_PATH="$QT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-executables=()
-for exe in "$APPDIR"/usr/bin/*; do
-    executables+=(--executable "$exe")
-done
 # On linuxdeploy's excludelist, but missing on minimal systems (e.g. a Debian 13 container),
 # and needed by bundled libraries (Kerberos via Qt Network, libgcrypt via D-Bus/libsystemd).
 # --library deploys them anyway.
@@ -56,10 +52,10 @@ for lib in libcom_err.so.2 libgpg-error.so.0; do
 done
 linuxdeploy-x86_64.AppImage \
     --appdir "$APPDIR" \
-    "${executables[@]}" \
+    --executable "$APPDIR/usr/bin/slowmoVideo" \
     "${libraries[@]}" \
-    --desktop-file "$APPDIR/usr/share/applications/slowmoUI.desktop" \
-    --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/slowmoUI.png" \
+    --desktop-file "$APPDIR/usr/share/applications/slowmoVideo.desktop" \
+    --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/slowmoVideo.png" \
     --custom-apprun "$SRC/packaging/appimage/AppRun" \
     --plugin qt
 

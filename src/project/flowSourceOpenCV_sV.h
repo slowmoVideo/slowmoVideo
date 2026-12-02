@@ -54,7 +54,7 @@ private:
     int ocl_device_index;
     int algo;
 
-    // Defaults are the defaults of the rendering dialog; slowmoRenderer does not set them.
+    // Defaults are the defaults of the rendering dialog; `slowmoVideo render` does not set them.
 
     // optical flow Farn
     int numLevels = 3;

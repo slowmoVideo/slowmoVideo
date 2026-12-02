@@ -1,5 +1,5 @@
 /*
-slowmoFlowEdit is a user interface for editing slowmoVideo's Optical Flow files.
+The flow editor is a user interface for editing slowmoVideo's Optical Flow files.
 Copyright (C) 2011  Simon A. Eugster (Granjow)  <simon.eu@gmail.com>
 
 This program is free software: you can redistribute it and/or modify

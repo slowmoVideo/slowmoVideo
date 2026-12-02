@@ -29,12 +29,17 @@ jobs:
         run: |
           appimage=$(readlink -f dist/*.AppImage)
           export APPIMAGE_EXTRACT_AND_RUN=1
-          "$appimage" --tools
-          "$appimage" ffmpeg -hide_banner -version
+          "$appimage" --version
+          "$appimage" render --help > /dev/null
+          (cd dist && "$appimage" --appimage-extract > /dev/null)
+          # One program (#181) plus the bundled ffmpeg (usr/bin also has qt.conf)
+          programs=$(find dist/squashfs-root/usr/bin -type f -perm -u+x -printf '%f\n' | sort | tr '\n' ' ')
+          echo "Programs: $programs"
+          test "$programs" = "ffmpeg slowmoVideo "
+          dist/squashfs-root/usr/bin/ffmpeg -hide_banner -version
           # Every bundled program, library and plugin must find all its libraries on a minimal
           # system that has only what linuxdeploy expects from the host (GL, X11, fontconfig,
           # freetype). The runner itself has too much installed to notice a missing library.
-          (cd dist && "$appimage" --appimage-extract > /dev/null)
           missing=0
           docker run --rm -v "$PWD/dist/squashfs-root:/app:ro" debian:13 bash -c '
             apt-get update -qq && apt-get install -y -qq --no-install-recommends \

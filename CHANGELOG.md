@@ -10,12 +10,12 @@ slowmoVideo builds again on current Linux distributions (spec 001).
 * Changed: Translations are compiled during the build
 * Removed: macOS (QuickTime) and Windows (MXE) build code; they will return with #170
 * Fixed: Video resolution was misread from ffmpeg output (e.g. 320 px read as 20 px), which broke thumbnail extraction
-* Fixed: slowmoRenderer read only the first digit of the frame count and used uninitialised OpenCV flow parameters
+* Fixed: The command-line renderer read only the first digit of the frame count and used uninitialised OpenCV flow parameters
 * Added: CI builds and runs the unit tests in an Ubuntu 26.04 container
 
 First usability fixes from the walkthrough in spec 003:
 
-* Fixed: Rendering reported success when ffmpeg failed or the output folder did not exist. The output folder is now created, and errors (folder not writable, ffmpeg exit code and message) are shown in a dialog; slowmoRenderer exits with code 1
+* Fixed: Rendering reported success when ffmpeg failed or the output folder did not exist. The output folder is now created, and errors (folder not writable, ffmpeg exit code and message) are shown in a dialog; `slowmoVideo render` exits with code 1
 * Fixed: The render progress bar counted twice the number of frames; the progress now shows the frame number and an estimate of the remaining time
 * Fixed: The speed shown while hovering the curve was a factor with a percent sign (0.329999 %); it is now a percentage (33.0 %)
 * Fixed: Icons and images were missing since the Qt 6 port (resources were not compiled in)
@@ -37,21 +37,32 @@ Curve editing and project basics (spec 003, batch 1):
 * Added: Nodes and tags snap to output and source frames, on by default (View → Snap to frames, stored in the project); hold Shift while dragging to place a node freely (#175)
 * Added: The speeds of both segments are shown next to a node while it is dragged (#1)
 * Added: Preference for the curve type of new segments (linear or Bézier) (#2)
-* Added: Image sequences can skip frames that already exist ("Skip existing frames", `slowmoRenderer -skip-existing`) (#47); the render progress shows the rate in frames per second
+* Added: Image sequences can skip frames that already exist ("Skip existing frames", `slowmoVideo render --skip-existing`) (#47); the render progress shows the rate in frames per second
 * Changed: A segment that becomes Bézier gets handles of a third of its length, so they can be dragged without Shift; "Reset handle" restores this
 * Changed: Delete, unselect, insert tag and the Select/Move tools are in the Edit menu; render actions and project settings are in the Project menu; the View menu shows readable names and the new Node dock
 * Changed: New projects render to `<project name>.mp4` and `<project name>-frames/` next to the project file instead of `~/Videos/rendered.mp4` (#189)
 * Changed: Times in project files are stored with 15 significant digits instead of 6, so frame positions survive saving
 * Fixed: After Save As, the window title and later saves use the new file (#135)
 * Fixed: Axis end labels showed seconds with an "f" (frame) prefix
-* Fixed: An invalid frame rate in a project file (e.g. `25` instead of `25/1`) crashed slowmoRenderer; it now gives an error naming the element and value, and exits with code 1
+* Fixed: An invalid frame rate in a project file (e.g. `25` instead of `25/1`) crashed the command-line renderer; it now gives an error naming the element and value, and exits with code 1
 * Fixed: A missing optical flow or an output time outside the curve ended rendering with a crash or an endless loop; it now stops with an error message
+
+One application (spec 003, batch 1b):
+
+* Changed: slowmoVideo is one program, `slowmoVideo` (#181). Without arguments it starts the GUI; `slowmoVideo render <project>` renders on the command line and `slowmoVideo flowedit [file]` opens the flow editor. `--help` lists the commands and options (#174)
+* Removed: `slowmoUI`, `slowmoRenderer`, `slowmoFlowEdit`, `slowmoInterpolate`, `slowmoVideoInfo`, `slowmoVisualizeFlow` and `flowScripts/buildSlowmo.py`, without compatibility names
+* Changed: `slowmoVideo render` uses the render settings saved in the project, like Project → Render in the GUI; options such as `--video`, `--images`, `--fps`, `--start`/`--end` and `--interpolation` override them for one run. The old single-dash options (`-target`, `-slowfactor`, …) are gone; `--input <video> --speed <factor>` renders a video without a project
+* Fixed: Rendering a project on the command line extracts the source frames first, as the GUI does when it opens a project; before, it failed with "Could not write the frame" unless `-input` was given
+* Changed: Ctrl+C stops a command-line render after the current frame (exit code 1); invalid arguments exit with code 2
+* Added: Project → Flow Editor … opens the flow editor in its own window, so it can be placed on another screen (#190); File → Open starts in the project's cache folder
+* Fixed: The flow editor loads the file given on the command line; its tool names are no longer cut off ("Smooth", "Pick vector", "Fill", with tooltips), and no "TextLabel" placeholder is shown
+* Changed: The GUI language is chosen with `--language de` instead of `--de`; window titles end in "slowmoVideo"
 
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)
 * Added: The AppImage bundles ffmpeg (static GPL build from FFmpeg-Builds); it is used unless another ffmpeg is selected in the preferences
-* Fixed: The AppImage contains all tools, including the flow editor (#190): `slowmoVideo.AppImage slowmoFlowEdit`
+* Fixed: The AppImage contains the flow editor (#190): `slowmoVideo.AppImage flowedit`
 * Changed: The ffmpeg setting is empty by default, meaning automatic (bundled ffmpeg, then the `PATH`); a stale path falls back to automatic
 * Added: GitHub Actions builds the AppImage for version tags
 * Removed: The Ubuntu 16.04 / linuxdeployqt build files
