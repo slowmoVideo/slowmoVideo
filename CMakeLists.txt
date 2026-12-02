@@ -82,11 +82,7 @@ configure_file(src/config.h.in config.h)
 
 ### Targets ###
 
-# The libsvflow submodule still declares cmake_minimum_required(VERSION 3.0),
-# which CMake 4 rejects. Remove this once the submodule is updated.
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 add_subdirectory(src/lib/libsvflow)
-unset(CMAKE_POLICY_VERSION_MINIMUM)
 add_subdirectory(src/lib)
 add_subdirectory(src/libgui)
 add_subdirectory(src/project)
