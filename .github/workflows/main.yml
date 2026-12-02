@@ -1,35 +1,39 @@
+name: Build
 
 on: [ push, pull_request ]
 
 jobs:
   build:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     container:
-      image: granjow/slowmovideo-build-appimage:2212.1
+      image: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8
+      QT_QPA_PLATFORM: offscreen
     steps:
-      - name: CI test
+      - name: Install dependencies
         run: |
-          ls -lah
-          ls -lah ..
-          ls -lah /
-          ls -lah /__e
-          ls -lah /__w
-          pwd
-          git --version
-      - uses: actions/checkout@v3
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git pkg-config ca-certificates \
+            qt6-base-dev qt6-base-dev-tools qt6-declarative-dev \
+            qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libgl-dev \
+            libopencv-dev libopencv-contrib-dev \
+            ffmpeg
+
+      - uses: actions/checkout@v4
         with:
           submodules: true
           fetch-depth: 0
-      - run: git config --global --add safe.directory /__w/slowmoVideo/slowmoVideo
-      - name: gitversion
-        run: echo "SV_GIT_VERSION=$(git describe HEAD)" >> $GITHUB_ENV
-      - name: test
-        run: echo "Building version ${{ env.SV_GIT_VERSION }}"
-      - name: Build slowmoVideo AppImage
-        run: |
-          .github/build-appimage.sh
-      - name: Upload AppImage
-        uses: actions/upload-artifact@v3
-        with:
-          name: slowmoVideo-${{ env.SV_GIT_VERSION }}
-          path: build/*.AppImage
+
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure

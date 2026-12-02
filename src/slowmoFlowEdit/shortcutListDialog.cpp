@@ -16,8 +16,9 @@ the Free Software Foundation, either version 3 of the License, or
 ShortcutListDialog::ShortcutListDialog(MainWindow *parent) :
     QDialog(parent),
     ui(new Ui::ShortcutListDialog),
-    m_openedAt(QTime::currentTime())
+    m_openedAt()
 {
+    m_openedAt.start();
     ui->setupUi(this);
     ui->shortcuts->setText(parent->shortcuts().shortcutList());
     adjustSize();

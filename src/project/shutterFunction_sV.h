@@ -13,13 +13,13 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QtCore/QString>
 #include <QtCore/QPointF>
-#include <QtScript/QScriptValue>
-class QScriptEngine;
+#include <QtQml/QJSValue>
+class QJSEngine;
 
 /**
   \brief Defines the shutter length over a node segment.
 
-  The function is written in QtScript which is basically ECMAScript (known from JavaScript).
+  The function is written in JavaScript (ECMAScript) and evaluated with QJSEngine.
   Examples:
 
   \code
@@ -45,7 +45,7 @@ class ShutterFunction_sV
 public:
     /// Creates a default shutter function (evaluates to 0)
     ShutterFunction_sV();
-    /// Creates a shutter function from the given QtScript code
+    /// Creates a shutter function from the given JavaScript code
     ShutterFunction_sV(const QString& function);
     /// Copy constructor
     ShutterFunction_sV(const ShutterFunction_sV& other);
@@ -84,8 +84,8 @@ private:
     QString m_id;
     QString m_function;
 
-    QScriptEngine *m_scriptEngine;
-    QScriptValue m_compiledFunction;
+    QJSEngine *m_scriptEngine;
+    QJSValue m_compiledFunction;
 
     void init();
     void operator =(const ShutterFunction_sV &other);

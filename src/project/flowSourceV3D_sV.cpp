@@ -16,7 +16,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QtCore/QCoreApplication>
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
-#include <QtCore/QTime>
+#include <QtCore/QElapsedTimer>
 
 FlowSourceV3D_sV::FlowSourceV3D_sV(Project_sV *project, double lambda) :
     AbstractFlowSource_sV(project)
@@ -56,7 +56,7 @@ FlowField_sV* FlowSourceV3D_sV::buildFlow(uint leftFrame, uint rightFrame, Frame
         qDebug() << "Arguments: " << args;
 
 
-        QTime time;
+        QElapsedTimer time;
         QProcess proc;
 
         time.start();

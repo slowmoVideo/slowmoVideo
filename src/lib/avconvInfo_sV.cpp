@@ -31,12 +31,10 @@ bool AvconvInfo::locate(QString executablePath)
     paths
           << "avconv"
           << "ffmpeg"
-         #ifndef WINDOWS
           << "/usr/bin/avconv"
           << "/usr/bin/ffmpeg"
           << "/usr/local/bin/avconv"
           << "/usr/local/bin/ffmpeg"
-         #endif
              ;
 
     bool found = false;

@@ -1,3 +1,4 @@
+#include <QtCore/QStandardPaths>
 #include "projectPreferences_sV.h"
 #include <QtCore/QDir>
 #include <QDesktopServices>
@@ -16,11 +17,7 @@ ProjectPreferences_sV::ProjectPreferences_sV() :
     m_imagesFilenamePattern("rendered-%1.jpg"),
     m_flowV3DLambda(20.0)
 {
-#ifdef USE_QTKIT
-    m_videoFilename = (QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)+"/rendered.mov");
-#else
     m_videoFilename = (QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)+"/rendered.mp4");
-#endif
 
 }
 
@@ -75,4 +72,3 @@ QString& ProjectPreferences_sV::videoCodec() { return m_vcodec; }
 
 float& ProjectPreferences_sV::flowV3DLambda() { return m_flowV3DLambda; }
 
-bool& ProjectPreferences_sV::renderFormat() { return m_renderFormat;}

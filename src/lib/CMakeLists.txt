@@ -1,87 +1,42 @@
-# Static libraries
-# http://www.itk.org/pipermail/insight-users/2007-November/024141.html
-# http://www.linux-magazin.de/Heft-Abo/Ausgaben/2007/02/Mal-ausspannen
+# Common include paths for all slowmoVideo targets:
+# - src/ for includes like "lib/defs_sV.hpp" or "project/project_sV.h"
+# - the build directory for the generated config.h and version.h
+add_library(sVcommon INTERFACE)
+target_include_directories(sVcommon INTERFACE
+  ${PROJECT_SOURCE_DIR}/src
+  ${PROJECT_BINARY_DIR}
+)
 
-set(LIB_SRC_BASE
+add_library(sV STATIC
   defs_sV.cpp
-  defs_sV.hpp
   vector_sV.cpp
   shutter_sV.cpp
   intMatrix_sV.cpp
   interpolate_sV.cpp
   bezierTools_sV.cpp
   sourceField_sV.cpp
-  libsvflow/src/flowField_sV.cpp
 )
+target_link_libraries(sV PUBLIC sVcommon sVflow Qt6::Core Qt6::Gui)
 
-set(LIB_SRC_VIDEO
-  defs_sV.h
+add_library(sVinfo STATIC
   videoInfo_sV.cpp
   avconvInfo_sV.cpp
 )
+target_link_libraries(sVinfo PUBLIC sVcommon Qt6::Core Qt6::Gui)
 
-set(LIB_SRC_ARGS
-  trivialArgsReader_sV.cpp
-)
-
-set(LIB_SRC_FLOWTOOLS
-  flowTools_sV.cpp
-  kernel_sV.cpp
-)
-
-set(LIB_SRC_FLOWVIS
-  flowVisualization_sV.cpp
-)
-
-
-set(LIB_SRC_ENCODE
-  macros_sV.h
-  video_enc.h
-  ffmpeg_writer.h
+add_library(sVencode STATIC
   ffmpeg_writer.cpp
   video_enc.cpp
 )
+target_link_libraries(sVencode PUBLIC sVcommon sVflow Qt6::Core Qt6::Gui)
 
-if (OLD_FFMPEG)
-set(LIB_SRC_ENCODE
-	${LIB_SRC_ENCODE}
-	  ffmpegEncode_sV.c
+add_library(sVflowtools STATIC
+  flowTools_sV.cpp
+  kernel_sV.cpp
 )
-endif()
+target_link_libraries(sVflowtools PUBLIC sVcommon sVflow Qt6::Core)
 
-if (APPLE AND USE_QTKIT)
-set(LIB_SRC_ENCODE
-	${LIB_SRC_ENCODE}
-	qtkit.h
-	qtkit.mm
+add_library(sVvis STATIC
+  flowVisualization_sV.cpp
 )
-endif()
-
-message(STATUS "FFMPEG libraries are at ${FFMPEG_LIBRARIES}")
-
-include_directories(${FFMPEG_INCLUDE_PATHS})
-include_directories(libsvflow)
-
-add_library(sV  STATIC ${LIB_SRC_BASE})
-target_link_libraries(sV  ${QT_LIBRARIES} sVflow)
-qt5_use_modules(sV Core)
-qt5_use_modules(sV Gui)
-
-add_library(sVinfo  STATIC ${LIB_SRC_VIDEO})
-qt5_use_modules(sVinfo Core)
-qt5_use_modules(sVinfo Gui)
-target_link_libraries(sVinfo  ${FFMPEG_LIBRARIES})
-
-add_library(sVencode  STATIC ${LIB_SRC_ENCODE})
-target_link_libraries(sVencode  ${FFMPEG_LIBRARIES} sVflow)
-qt5_use_modules(sVencode Core)
-qt5_use_modules(sVencode Gui)
-
-add_library(sVflowtools  STATIC ${LIB_SRC_FLOWTOOLS})
-target_link_libraries(sVflowtools sVflow)
-
-add_library(sVvis  STATIC ${LIB_SRC_FLOWVIS})
-qt5_use_modules(sVvis Core)
-qt5_use_modules(sVvis Gui)
-target_link_libraries(sVvis  sVflow ${QT_LIBRARIES})
-
+target_link_libraries(sVvis PUBLIC sVcommon sVflow Qt6::Core Qt6::Gui)

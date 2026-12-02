@@ -14,12 +14,14 @@ the Free Software Foundation, either version 3 of the License, or
 
 #define DEBUG
 #include <QDebug>
+#include <QtGui/QShortcut>
+#include <QtWidgets/QWidget>
 
 CombinedShortcuts::CombinedShortcuts(QWidget *parent) :
     m_parent(parent),
     m_signalMapper(parent)
 {
-    connect(&m_signalMapper, SIGNAL(mapped(QString)), this, SLOT(slotShortcutUsed(QString)));
+    connect(&m_signalMapper, &QSignalMapper::mappedString, this, &CombinedShortcuts::slotShortcutUsed);
 }
 CombinedShortcuts::~CombinedShortcuts()
 {
@@ -79,7 +81,7 @@ void CombinedShortcuts::addShortcutKey(QString key)
         m_signalMapper.setMapping(qshortcut, key);
 
         // Connect shortcut to the signal mapper
-        connect(qshortcut, SIGNAL(activated()), &m_signalMapper, SLOT(map()));
+        connect(qshortcut, &QShortcut::activated, &m_signalMapper, qOverload<>(&QSignalMapper::map));
     }
 }
 
@@ -88,10 +90,10 @@ void CombinedShortcuts::slotShortcutUsed(QString key)
 
     TimedShortcut ts;
     ts.shortcut = key;
-    ts.start = QTime::currentTime();
+    ts.start.start();
 
 #ifdef DEBUG
-    qDebug() << key << " pressed. Last shortcut: " << m_previousKey.start.elapsed() << " ms ago.";
+    qDebug() << key << " pressed. Last shortcut: " << (m_previousKey.start.isValid() ? m_previousKey.start.elapsed() : -1) << " ms ago.";
 #endif
 
 //    QString at = QString(" @ %1.%2::%3")
@@ -103,7 +105,7 @@ void CombinedShortcuts::slotShortcutUsed(QString key)
 
     // Use a timeout. Otherwise pressing a key may lead to unpredictable results
     // since it may depend on the key you pressed several minutes ago.
-    if (m_previousKey.start.elapsed() < 600) {
+    if (m_previousKey.start.isValid() && m_previousKey.start.elapsed() < 600) {
 
         QString combinedShortcut = QString("%1-%2").arg(m_previousKey.shortcut).arg(key);
 

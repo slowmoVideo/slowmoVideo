@@ -13,11 +13,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "macros_sV.h"
 
-#if defined(WINDOWS) && !defined(MXE)
-typedef __int64 int64_t;
-#else
-#include <inttypes.h>
-#endif
+#include <cinttypes>
 
 #include <QtCore/QDebug>
 #include <QtCore/QString>
@@ -52,10 +48,8 @@ namespace Version_sV {
     static QString platform(
 #if defined LINUX
             "Linux"
-#elif defined OSX
-            "OSX"
-#elif defined WINDOWS
-            "Windows"
+#else
+            "Unknown"
 #endif
             );
 }

@@ -3,11 +3,7 @@
 
 #include "macros_sV.h"
 
-#if defined(WINDOWS) && !defined(MXE)
-typedef __int64 int64_t;
-#else
 #include <inttypes.h>
-#endif
 
 /// Holds information about a video input file.
 typedef struct VideoInfoSV {

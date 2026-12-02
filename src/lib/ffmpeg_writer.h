@@ -8,26 +8,9 @@
 #include <QtCore/QProcess>
 #include <QImage>
 #include <QtCore/QProcess>
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 
 #include "video_enc.h"
-
-// Against the «UINT64_C not declared» message.
-// See: http://code.google.com/p/ffmpegsource/issues/detail?id=11
-#ifdef __cplusplus
- #ifndef __STDC_CONSTANT_MACROS
- #define __STDC_CONSTANT_MACROS
- #ifdef _STDINT_H
-  #undef _STDINT_H
- #endif
- # include <stdint.h>
- #endif // __STDC_CONSTANT_MACROS
-#endif
-
-extern "C" {
-// ffmpeg libs
-#include "../lib/ffmpegEncode_sV.h"
-}
 
 class VideoFFMPEG : public QObject, public VideoWriter {
     Q_OBJECT
@@ -39,10 +22,9 @@ private:
 
     char* m_filename;
     char* m_vcodec;
-    VideoOut_sV *m_videoOut;
    
     QProcess *process; 
-    static QRegExp regexFrameNumber;
+    static const QRegularExpression regexFrameNumber;
     RenderTask_sV *progress;
     int last;
 

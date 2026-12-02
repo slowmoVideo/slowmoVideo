@@ -7,6 +7,7 @@ it under the terms of the GNU General Public License as published by
 the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
+#include <algorithm>
 #include "config.h"
 
 #include "renderingDialog.h"
@@ -21,15 +22,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/abstractFlowSource_sV.h"
 #include "project/flowSourceOpenCV_sV.h"
 
-#ifdef USE_FFMPEG
-#if 0
-#include "project/new_videoRenderTarget.h"
-#else
 #include "project/exportVideoRenderTarget.h"
-#endif
-#else
-#include "project/videoRenderTarget_sV.h"
-#endif
 #include "project/emptyFrameSource_sV.h"
 
 #include <QButtonGroup>
@@ -149,8 +142,8 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
         ui->cbInterpolation->setCurrentIndex(ui->cbInterpolation->findData(QVariant(m_project->preferences()->renderInterpolationType())));
     }
 
-    connect(m_targetGroup, SIGNAL(buttonClicked(int)), this, SLOT(slotUpdateRenderTarget()));
-    connect(m_sectionGroup, SIGNAL(buttonClicked(int)), this, SLOT(slotSectionModeChanged()));
+    connect(m_targetGroup, SIGNAL(idClicked(int)), this, SLOT(slotUpdateRenderTarget()));
+    connect(m_sectionGroup, SIGNAL(idClicked(int)), this, SLOT(slotSectionModeChanged()));
     connect(ui->timeStart, SIGNAL(textChanged(QString)), this, SLOT(slotValidate()));
     connect(ui->timeEnd, SIGNAL(textChanged(QString)), this, SLOT(slotValidate()));
 
@@ -188,10 +181,6 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->timeStart->setPlaceholderText(QVariant(m_project->nodes()->startTime()).toString());
     ui->timeEnd->setPlaceholderText(QVariant(m_project->nodes()->endTime()).toString());
 
-#ifndef USE_QTKIT
-     ui->use_qt->setChecked(false);
-     ui->use_qt->setEnabled(false);
-#endif
 
     slotUpdateRenderTarget();
     slotSectionModeChanged();
@@ -228,21 +217,7 @@ RenderTask_sV* RenderingDialog::buildTask()
         renderTarget->setTargetDir(imagesOutputDir);
         task->setRenderTarget(renderTarget);
     } else if (ui->radioVideo->isChecked()) {
-#ifdef USE_FFMPEG
-#if 0
-        newVideoRenderTarget *renderTarget = new newVideoRenderTarget(task);
-#else
         exportVideoRenderTarget *renderTarget = new exportVideoRenderTarget(task);
-#endif
-        const bool use_qt = ui->use_qt->isChecked();
-        if (!use_qt) {
-            qDebug() << "using classical FFMPEG";
-            renderTarget->setQT(0);
-        }
-#else
-#warning "should not use this"
-        VideoRenderTarget_sV *renderTarget = new VideoRenderTarget_sV(task);
-#endif
         // check if file exist
         QFile filetest(ui->videoOutputFile->text());
         if (filetest.exists()) {
@@ -353,7 +328,7 @@ void RenderingDialog::fillTagLists()
             list << m_project->tags()->at(i);
         }
     }
-    qSort(list);
+    std::sort(list.begin(), list.end());
     ui->cbStartTag->addItem(tr("<Start>"), QVariant(m_project->nodes()->startTime()));
     for (int i = 0; i < list.size(); i++) {
         ui->cbStartTag->addItem(list.at(i).description(), QVariant(list.at(i).time()));
@@ -371,8 +346,6 @@ void RenderingDialog::slotSaveSettings()
     const QString imagesOutputDir = ui->imagesOutputDir->text();
     const QString imagesFilenamePattern = ui->imagesFilenamePattern->text();
     const float fps = ui->cbFps->currentText().toFloat();
-
-    const bool use_qt = ui->use_qt->isChecked();
 
     m_project->motionBlur()->setMaxSamples(ui->maxSamples->value());
     m_project->motionBlur()->setSlowmoSamples(ui->slowmoSamples->value());
@@ -410,7 +383,6 @@ void RenderingDialog::slotSaveSettings()
     m_project->preferences()->renderFrameSize() = size;
     m_project->preferences()->renderFPS() = fps;
     m_project->preferences()->renderTarget() = ui->radioImages->isChecked() ? "images" : "video";
-    m_project->preferences()->renderFormat() = use_qt;
 
     accept();
 }

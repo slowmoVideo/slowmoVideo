@@ -60,7 +60,9 @@ void ShutterFunctionFrame::paintEvent(QPaintEvent *e)
 
 void ShutterFunctionFrame::wheelEvent(QWheelEvent *e)
 {
-    if (e->delta() > 0) {
+    const QPoint angle = e->angleDelta();
+    const int wheelDelta = qAbs(angle.y()) >= qAbs(angle.x()) ? angle.y() : angle.x();
+    if (wheelDelta > 0) {
         int old = m_frameHeight;
         m_frameHeight *= 1.4;
         if (m_frameHeight == old) {

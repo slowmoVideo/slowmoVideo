@@ -94,7 +94,7 @@ void FrameMonitor::paintEvent(QPaintEvent *)
 	     	_image = new QImage(image);
 	     	//qDebug() << "cache store : " << image << "cost : " << _image->byteCount();
 		    //TODO: provide a method for that
-	     	bool success = imgCache.insert(image, _image, _image->byteCount());
+	     	bool success = imgCache.insert(image, _image, _image->sizeInBytes());
 		    if ( !success)  {
 					qDebug() << "WARN: memory error";
 				   _image = new QImage(image);

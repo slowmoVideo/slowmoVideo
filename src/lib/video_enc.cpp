@@ -2,19 +2,9 @@
 
 #include "video_enc.h"
 
-VideoWriter* CreateVideoWriter( const char* filename, int width, int height,double fps,int use_qt,const char* codec)
+VideoWriter* CreateVideoWriter( const char* filename, int width, int height,double fps,const char* codec)
 {
-	VideoWriter* driver;
-	
-#ifdef USE_QTKIT
-	if (use_qt)
-		driver= CreateVideoWriter_QT(filename,width, height,fps,codec);
-	else
-#endif
-#ifdef USE_FFMPEG
-		driver= CreateVideoWriter_FFMPEG(filename,width, height,fps,codec);
-#endif
-	return driver;
+	return CreateVideoWriter_FFMPEG(filename,width, height,fps,codec);
 }
 
 int WriteFrame( VideoWriter* writer, const QImage& frame)

@@ -18,4 +18,10 @@ the Free Software Foundation, either version 3 of the License, or
   */
 VideoInfoSV getInfo(const char filename[]);
 
+class QString;
+/**
+  Parses the output of ffmpeg -i <file> -f null /dev/null (stderr) as used by getInfo().
+  */
+VideoInfoSV parseVideoInfo(const QString &ffmpegOutput);
+
 #endif //VIDEOINFO_SV_H

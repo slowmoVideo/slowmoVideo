@@ -13,10 +13,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include "nodeList_sV.h"
 
 #include <QtCore/QDebug>
-#include <QtScript/QScriptValue>
-#include <QtScript/QScriptEngine>
 
-QRegExp ShutterFunctionList_sV::regexID("^[\\d\\w]+$");
+const QRegularExpression ShutterFunctionList_sV::regexID("^[\\d\\w]+$");
 
 ShutterFunctionList_sV::ShutterFunctionList_sV(NodeList_sV *nodes) :
     m_nodes(nodes)
@@ -59,7 +57,7 @@ const QString ShutterFunctionList_sV::nextID() const
 
 bool ShutterFunctionList_sV::updateID(ShutterFunction_sV *function, const QString id)
 {
-    if (id.length() == 0 || regexID.indexIn(id) != 0) {
+    if (id.length() == 0 || !regexID.match(id).hasMatch()) {
         qDebug() << "Not a valid ID: " << id;
         return false;
     }

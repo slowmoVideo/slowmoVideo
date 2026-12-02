@@ -54,22 +54,24 @@ private:
     int ocl_device_index;
     int algo;
 
+    // Defaults are the defaults of the rendering dialog; slowmoRenderer does not set them.
+
     // optical flow Farn
-    int numLevels;
-    int numIters;
-    int winSize;
-    double polySigma;
-    double pyrScale;
-    int polyN;
-    int flags;
+    int numLevels = 3;
+    int numIters = 8;
+    int winSize = 15;
+    double polySigma = 1.2;
+    double pyrScale = 0.5;
+    int polyN = 5;
+    int flags = 0;
 
     // optical TVL1
-    double tau;
-    double lambda;
-    int warps;
-    int nscales;
-    int iterations;
-    double epsilon;
+    double tau = 0.25;
+    double lambda = 0.15;
+    int warps = 10;
+    int nscales = 5;
+    int iterations = 300;
+    double epsilon = 0.01;
 
 #if CV_MAJOR_VERSION >= 4
     void buildFlowOpenCV_4(cv::UMat& prevgray, cv::UMat& gray, std::string flowfilename);

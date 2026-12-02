@@ -269,7 +269,7 @@ const QDomElement XmlProjectRW_sV::frameSource(QDomDocument *doc, const Abstract
 void XmlProjectRW_sV::loadFrameSource(QXmlStreamReader *reader, Project_sV *project) noexcept(false)
 {
 	//qDebug() << "loadFrameSource";
-    QStringRef frameSourceType = reader->attributes().value("type");
+    const QString frameSourceType = reader->attributes().value("type").toString();
     if (frameSourceType.compare(QLatin1String("videoFile")) == 0) {
         while (reader->readNextStartElement()) {
             if (reader->name() == "inputFile") {
@@ -304,7 +304,7 @@ void XmlProjectRW_sV::loadFrameSource(QXmlStreamReader *reader, Project_sV *proj
     } else {
         reader->skipCurrentElement();
         qDebug() << "Unknown frame source: " << frameSourceType << "; Cannot load!";
-        throw FrameSourceError(QObject::trUtf8("Unknown frame source “%1”. Cannot load the project.").arg(frameSourceType.toString()));
+        throw FrameSourceError(QObject::tr("Unknown frame source “%1”. Cannot load the project.").arg(frameSourceType));
     } 
     //qDebug() << "loadFrameSource ended";
 }

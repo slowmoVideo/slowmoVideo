@@ -22,7 +22,6 @@ exportVideoRenderTarget::exportVideoRenderTarget(RenderTask_sV *parentRenderTask
 	m_targetDir = parentRenderTask->getRenderDirectory();
     m_filenamePattern = "rendered-%1.png";
     
-    use_qt = 1;
     first = 0;
 }
 
@@ -67,12 +66,12 @@ void exportVideoRenderTarget::closeRenderTarget() noexcept(false)
 		writer = CreateVideoWriter(m_filename.toStdString().c_str(),
 			renderTask()->resolution().width(),
 			renderTask()->resolution().height(),
-			renderTask()->fps().fps(),use_qt,0);
+			renderTask()->fps().fps(),0);
 	else
 		writer = CreateVideoWriter(m_filename.toStdString().c_str(),
 			renderTask()->resolution().width(),
 			renderTask()->resolution().height(),
-			renderTask()->fps().fps(),use_qt,m_vcodec.toStdString().c_str());
+			renderTask()->fps().fps(),m_vcodec.toStdString().c_str());
    
     if (writer == 0) {
         throw Error_sV(QObject::tr("Video could not be prepared .\n"));

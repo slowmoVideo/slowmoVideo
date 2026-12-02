@@ -14,7 +14,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "flowRW_sV.h"
 #include "flowField_sV.h"
 
-#include <QtCore/QTime>
+#include <QtCore/QElapsedTimer>
 #include <iostream>
 #include <fstream>
 
@@ -146,7 +146,7 @@ FlowField_sV* FlowSourceOpenCV_sV::buildFlow(uint leftFrame, uint rightFrame, Fr
 
     /// \todo Check if size is equal
     if (!QFile(flowFileName).exists()) {
-        QTime time;
+        QElapsedTimer time;
         time.start();
         QString prevpath = project()->frameSource()->framePath(leftFrame, frameSize);
         QString path = project()->frameSource()->framePath(rightFrame, frameSize);

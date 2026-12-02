@@ -117,7 +117,7 @@ Canvas::Canvas(Project_sV *project, QWidget *parent) :
 
     m_curveTypeMapper = new QSignalMapper(this);
     m_aLinear = new QAction(tr("&Linear curve"), this);
-    m_aBezier = new QAction(trUtf8("&Bézier curve"), this);
+    m_aBezier = new QAction(tr("&Bézier curve"), this);
     m_curveTypeMapper->setMapping(m_aLinear, CurveType_Linear);
     m_curveTypeMapper->setMapping(m_aBezier, CurveType_Bezier);
 
@@ -128,7 +128,7 @@ Canvas::Canvas(Project_sV *project, QWidget *parent) :
     double arr[] = {1, .5, 0, -.5, -1};
 #define N_SPEEDS 5
     for (int i = 0; i < N_SPEEDS; i++) {
-        m_aSpeeds.push_back(new QAction(trUtf8("Set speed to %1×").arg(arr[i], 0, 'f', 1), this));
+        m_aSpeeds.push_back(new QAction(tr("Set speed to %1×").arg(arr[i], 0, 'f', 1), this));
         m_speedsMapper->setMapping(m_aSpeeds.back(), QString("%1").arg(arr[i],0,'f',1));
     }
 
@@ -144,15 +144,15 @@ Canvas::Canvas(Project_sV *project, QWidget *parent) :
     connect(m_aDeleteTag, SIGNAL(triggered()), m_hackMapper, SLOT(map()));
     connect(m_aRenameTag, SIGNAL(triggered()), m_hackMapper, SLOT(map()));
     connect(m_aSetTagTime, SIGNAL(triggered()), m_hackMapper, SLOT(map()));
-    connect(m_hackMapper, SIGNAL(mapped(QObject*)), this, SLOT(slotRunAction(QObject*)));
+    connect(m_hackMapper, SIGNAL(mappedObject(QObject*)), this, SLOT(slotRunAction(QObject*)));
     connect(m_aLinear, SIGNAL(triggered()), m_curveTypeMapper, SLOT(map()));
     connect(m_aBezier, SIGNAL(triggered()), m_curveTypeMapper, SLOT(map()));
-    connect(m_curveTypeMapper, SIGNAL(mapped(int)), this, SLOT(slotChangeCurveType(int)));
+    connect(m_curveTypeMapper, SIGNAL(mappedInt(int)), this, SLOT(slotChangeCurveType(int)));
     connect(m_aResetLeftHandle, SIGNAL(triggered()), m_handleMapper, SLOT(map()));
     connect(m_aResetRightHandle, SIGNAL(triggered()), m_handleMapper, SLOT(map()));
-    connect(m_handleMapper, SIGNAL(mapped(QString)), this, SLOT(slotResetHandle(QString)));
+    connect(m_handleMapper, SIGNAL(mappedString(QString)), this, SLOT(slotResetHandle(QString)));
     connect(m_aCustomSpeed, SIGNAL(triggered()), this, SLOT(slotSetSpeed()));
-    connect(m_speedsMapper, SIGNAL(mapped(QString)), this, SLOT(slotSetSpeed(QString)));
+    connect(m_speedsMapper, SIGNAL(mappedString(QString)), this, SLOT(slotSetSpeed(QString)));
     connect(m_aShutterFunction, SIGNAL(triggered()), this, SLOT(slotSetShutterFunction()));
     for (auto it = m_aSpeeds.begin(); it != m_aSpeeds.end(); ++it) {
         connect(*it, SIGNAL(triggered()), m_speedsMapper, SLOT(map()));
@@ -794,7 +794,7 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
     m_states.contextmenuMouseTime = convertCanvasToTime(e->pos()).toQPointF();
 
     QMenu menu;
-    QMenu speedMenu(trUtf8("Segment replay &speed …"), &menu);
+    QMenu speedMenu(tr("Segment replay &speed …"), &menu);
 
     const CanvasObject_sV *obj = objectAt(e->pos(), m_states.prevModifiers);
 
@@ -932,11 +932,13 @@ void Canvas::keyPressEvent(QKeyEvent *event)
 
 void Canvas::wheelEvent(QWheelEvent *e)
 {
-    // Mouse wheel movement in degrees
-    int deg = e->delta()/8;
+    // Mouse wheel movement in degrees (dominant axis, like Qt 5's QWheelEvent::delta())
+    const QPoint angle = e->angleDelta();
+    const int wheelDelta = qAbs(angle.y()) >= qAbs(angle.x()) ? angle.y() : angle.x();
+    int deg = wheelDelta/8;
 
     if (e->modifiers().testFlag(Qt::ControlModifier)) {
-        zoom(deg > 0, e->pos());
+        zoom(deg > 0, e->position().toPoint());
     } else if (e->modifiers().testFlag(Qt::ShiftModifier)) {
         // Horizontal scrolling
         m_t0 -= Node_sV(SCROLL_FACTOR*convertDistanceToTime(QPoint(deg, 0)).x(),0);
@@ -1162,7 +1164,7 @@ void Canvas::slotRunAction(QObject *o)
         case TransferObject::ACTION_RENAME:
         {
             bool ok;
-            QString newName = QInputDialog::getText(this, tr("New tag name"), tr("Tag:"), QLineEdit::Normal, tag->description(), &ok, 0, Qt::ImhNone );
+            QString newName = QInputDialog::getText(this, tr("New tag name"), tr("Tag:"), QLineEdit::Normal, tag->description(), &ok, Qt::WindowFlags(), Qt::ImhNone );
             if (ok) {
                 tag->setDescription(newName);
             }

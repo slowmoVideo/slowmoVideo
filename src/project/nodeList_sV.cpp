@@ -8,6 +8,7 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
+#include <algorithm>
 #include "nodeList_sV.h"
 #include "node_sV.h"
 #include "../lib/bezierTools_sV.h"
@@ -137,7 +138,7 @@ bool NodeList_sV::add(Node_sV node)
 #endif
     if (add) {
         m_list.append(node);
-        qSort(m_list);
+        std::sort(m_list.begin(), m_list.end());
 
         if (m_list.size() > 1) {
             m_segments.grow();
@@ -578,7 +579,7 @@ QList<NodeList_sV::PointerWithDistance> NodeList_sV::objectsNear(QPointF pos, qr
         }
     }
 
-    qSort(objects);
+    std::sort(objects.begin(), objects.end());
     return objects;
 }
 qreal NodeList_sV::dist2(QPointF point) const

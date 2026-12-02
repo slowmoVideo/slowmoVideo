@@ -13,7 +13,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QtCore/QMap>
 #include <QtCore/QString>
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 class NodeList_sV;
 class ShutterFunction_sV;
 
@@ -33,7 +33,7 @@ public:
     ~ShutterFunctionList_sV();
 
     /// For validating IDs (should be alphanumeric)
-    static QRegExp regexID;
+    static const QRegularExpression regexID;
 
     /// Number of functions in this list
     int size() const;

@@ -178,8 +178,12 @@ void ImageDisplay::mouseReleaseEvent(QMouseEvent *e)
 void ImageDisplay::wheelEvent(QWheelEvent *e)
 {
     if (!m_aScaling->isChecked()) {
-        QPointF mouseOffset = convertCanvasToImage(e->pos());
-        if (e->delta() > 0) {
+        const QPoint wheelPos = e->position().toPoint();
+        QPointF mouseOffset = convertCanvasToImage(wheelPos);
+        // Qt 5's QWheelEvent::delta() used the dominant axis
+        const QPoint angle = e->angleDelta();
+        const int wheelDelta = qAbs(angle.y()) >= qAbs(angle.x()) ? angle.y() : angle.x();
+        if (wheelDelta > 0) {
             if (m_scale < 20) {
                 m_scale *= 1.4;
             }
@@ -188,7 +192,7 @@ void ImageDisplay::wheelEvent(QWheelEvent *e)
                 m_scale /= 1.4;
             }
         }
-        m_imageOffset = mouseOffset - (e->pos()-contentsRect().topLeft())/m_scale;
+        m_imageOffset = mouseOffset - (wheelPos-contentsRect().topLeft())/m_scale;
         repaint();
     }
 }

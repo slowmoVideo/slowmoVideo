@@ -65,7 +65,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     connect(ui->bCancel, SIGNAL(clicked()), this, SLOT(reject()));
     connect(ui->bBuildFlow, SIGNAL(clicked()), this, SLOT(slotBrowseFlow()));
     connect(ui->buildFlow, SIGNAL(textChanged(QString)), this, SLOT(slotValidateFlowBinary()));
-    connect(&m_flowMethodGroup, SIGNAL(buttonClicked(int)), this, SLOT(slotUpdateFlowMethod()));
+    connect(&m_flowMethodGroup, SIGNAL(idClicked(int)), this, SLOT(slotUpdateFlowMethod()));
     connect(ui->bFFmpeg, SIGNAL(clicked()), this, SLOT(slotBrowseFfmpeg()));
 
     if (!FlowSourceV3D_sV::validateFlowBinary(ui->buildFlow->text())) {

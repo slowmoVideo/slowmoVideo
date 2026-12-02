@@ -24,7 +24,7 @@ class ImageDisplay : public QFrame
 {
     Q_OBJECT
 public:
-    explicit ImageDisplay(QWidget *parent = 0, Qt::WindowFlags f = 0);
+    explicit ImageDisplay(QWidget *parent = 0, Qt::WindowFlags f = Qt::WindowFlags());
     ~ImageDisplay();
 
     void trackMouse(bool track);

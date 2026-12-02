@@ -159,10 +159,12 @@ void FlowExaminer::keyPressEvent(QKeyEvent *event)
 
 void FlowExaminer::wheelEvent(QWheelEvent *event)
 {
-	int numDegrees = event->delta() / 8;
+    const QPoint angle = event->angleDelta();
+    const bool horizontal = qAbs(angle.x()) > qAbs(angle.y());
+	int numDegrees = (horizontal ? angle.x() : angle.y()) / 8;
     int numSteps = numDegrees / 15;
 
-     if (event->orientation() == Qt::Horizontal) {
+     if (horizontal) {
          qDebug() << "wheel : horiz " << numSteps;
      } else {
          qDebug() << "wheel : vert " << numSteps;

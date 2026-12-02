@@ -9,7 +9,7 @@ the Free Software Foundation, either version 3 of the License, or
 */
 
 /*
- * handle both ffmpeg and qtkit
+ * Renders frames to images and encodes them with ffmpeg
  */
 #ifndef EXPORTVIDEORENDERTARGET_SV_H
 #define EXPORTVIDEORENDERTARGET_SV_H
@@ -39,7 +39,6 @@ public:
 
     void closeRenderTarget() noexcept(false);
 
-	void setQT(int use) { use_qt = use;};
 		
 public slots:
     void slotConsumeFrame(const QImage &image, const int frameNumber);
@@ -51,7 +50,6 @@ private:
 
     int m_width;
     int m_height;
-	int use_qt; // using QuickTime
     int first; // first frame to be written
 	
     // png temp

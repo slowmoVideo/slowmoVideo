@@ -1,11 +1,4 @@
+add_executable(slowmoVisualizeFlow visualizeFlow.cpp)
+target_link_libraries(slowmoVisualizeFlow PRIVATE sVvis sVflowtools)
 
-include_directories(..)
-
-set(SRCS
-    visualizeFlow.cpp
-)
-
-add_executable(slowmoVisualizeFlow ${SRCS})
-target_link_libraries(slowmoVisualizeFlow sVvis sVflowtools)
-
-install(TARGETS slowmoVisualizeFlow DESTINATION ${DEST})
+install(TARGETS slowmoVisualizeFlow RUNTIME DESTINATION bin)

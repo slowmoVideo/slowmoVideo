@@ -15,6 +15,8 @@ private slots:
     void testZeroFunction();
     void testFunctions();
     void testWithVariables();
+    void testTemplateFunction();
+    void testInvalidFunction();
 
 private:
     QCoreApplication *app;

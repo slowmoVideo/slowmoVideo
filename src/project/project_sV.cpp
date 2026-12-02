@@ -8,6 +8,7 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
+#include <algorithm>
 #include "project_sV.h"
 #include "projectPreferences_sV.h"
 #include "emptyFrameSource_sV.h"
@@ -446,7 +447,7 @@ QList<NodeList_sV::PointerWithDistance> Project_sV::objectsNear(QPointF pos, qre
         }
     }
 
-    qSort(list);
+    std::sort(list.begin(), list.end());
 
     return list;
 }

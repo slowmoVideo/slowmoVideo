@@ -13,10 +13,10 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QtCore/QProcess>
 #include <QtCore/QTimer>
-#include <QtCore/QTime>
-#include <QtCore/QRegExp>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QRegularExpression>
 
-QRegExp VideoFrameSource_sV::regexFrameNumber("frame=\\s*(\\d+)");
+const QRegularExpression VideoFrameSource_sV::regexFrameNumber("frame=\\s*(\\d+)");
 
 //not sure about that here, means unlimited !
 const int tmout = (-1);
@@ -197,12 +197,7 @@ void VideoFrameSource_sV::locateFFmpeg()
     } else {
         throw FrameSourceError(tr("ffmpeg/avconv executable not found! Cannot load video."
                                   "\n(It is also possible that it took a little long to respond "
-                                  "due to high workload, so you might want to try again.)"
-                          #ifdef WINDOWS
-                                  "\nPlease download the static ffmpeg build from ffmpeg.zeranoe.com "
-                                  "and extract ffmpeg.exe in the same directory as slowmoUI.exe."
-                          #endif
-                                  ));
+                                  "due to high workload, so you might want to try again.)"));
     }
 }
 
@@ -217,8 +212,8 @@ void VideoFrameSource_sV::slotExtractSmallFrames()
         m_ffmpeg->waitForFinished(tmout);
         m_ffmpeg->terminate();
 
-        disconnect(m_ffmpeg, SIGNAL(finished(int)), this, nullptr);
-        connect(m_ffmpeg, SIGNAL(finished(int)), this, SLOT(slotExtractOrigFrames()));
+        disconnect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, nullptr);
+        connect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, SLOT(slotExtractOrigFrames()));
 
         extractFramesFor(FrameSize_Small, m_ffmpeg);
 
@@ -240,8 +235,8 @@ void VideoFrameSource_sV::slotExtractOrigFrames()
         m_ffmpeg->waitForFinished(tmout);
         m_ffmpeg->terminate();
 
-        disconnect(m_ffmpeg, SIGNAL(finished(int)), this, 0);
-        connect(m_ffmpeg, SIGNAL(finished(int)), this, SLOT(slotInitializationFinished()));
+        disconnect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, 0);
+        connect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, SLOT(slotInitializationFinished()));
 
         extractFramesFor(FrameSize_Orig, m_ffmpeg);
 
@@ -260,13 +255,16 @@ void VideoFrameSource_sV::slotInitializationFinished()
     m_ffmpegSemaphore.acquire();
     m_ffmpeg->waitForFinished(tmout);
 
-    QRegExp regex(regexFrameNumber);
+    QRegularExpressionMatch match;
     QString s;
     s = QString(m_ffmpeg->readAllStandardError());
     qDebug() << "slotExtractOrigFrames : " << s << "end";
-    if (regex.lastIndexIn(s) >= 0) {
-        //fprintf(stderr,"last frame is : %d\n",regex.cap(1).toInt());
-        setFramesCount(regex.cap(1).toLong());
+    for (auto it = regexFrameNumber.globalMatch(s); it.hasNext(); ) {
+        match = it.next();
+    }
+    if (match.hasMatch()) {
+        //fprintf(stderr,"last frame is : %d\n",match.captured(1).toInt());
+        setFramesCount(match.captured(1).toLong());
     }  else {
         //fprintf(stderr, "last frame not found !\n" );
         qDebug() << "last frame not found";
@@ -292,13 +290,16 @@ void VideoFrameSource_sV::slotAbortInitialization()
 
 void VideoFrameSource_sV::slotProgressUpdate()
 {
-    QRegExp regex(regexFrameNumber);
+    QRegularExpressionMatch match;
     QString s;
     m_ffmpegSemaphore.acquire();
     s = QString(m_ffmpeg->readAllStandardError());
-    if (regex.lastIndexIn(s) >= 0) {
-        emit signalTaskProgress(regex.cap(1).toInt());
-        emit signalTaskItemDescription(tr("Frame %1 of %2").arg(regex.cap(1)).arg(m_videoInfo->framesCount));
+    for (auto it = regexFrameNumber.globalMatch(s); it.hasNext(); ) {
+        match = it.next();
+    }
+    if (match.hasMatch()) {
+        emit signalTaskProgress(match.captured(1).toInt());
+        emit signalTaskItemDescription(tr("Frame %1 of %2").arg(match.captured(1)).arg(m_videoInfo->framesCount));
     }
     m_ffmpegSemaphore.release();
 }
@@ -312,7 +313,7 @@ void VideoFrameSource_sV::loadOrigFrames()
     m_ffmpeg->waitForFinished(tmout);
     m_ffmpeg->terminate();
     
-	QTime time;
+	QElapsedTimer time;
         time.start();
     
     extractFramesFor(FrameSize_Orig, m_ffmpeg);

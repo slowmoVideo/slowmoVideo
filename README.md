@@ -11,26 +11,33 @@ For the last changes, see the [Changelog](CHANGELOG.md).
 slowmoVideo uses CMake for building. You may also want to build [V3D Flow Builder][v3d]
 for fast GPU based rendering.
 
-Dependencies on Ubuntu 19.10…16.04:
+slowmoVideo needs Qt ≥ 6.5, OpenCV 4 (with the contrib module `optflow`), CMake ≥ 3.25,
+and the `ffmpeg` program at runtime.
 
-    build-essential cmake libopencv-dev qt5-default qttools5-dev-tools qtscript5-dev
+Packages on Ubuntu 26.04:
+
+    build-essential cmake ninja-build git pkg-config
+    qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libgl-dev
+    libopencv-dev libopencv-contrib-dev ffmpeg
 
 ### Building for Linux
 
 ```bash
 git submodule update --init
 
-mkdir build
-cd build
+cmake -S . -B build -G Ninja
+cmake --build build
 
-cmake ..
-make
+# Run the unit tests
+ctest --test-dir build
 
 # Run it
-src/slowmoUI/slowmoUI
+build/src/slowmoUI/slowmoUI
 ```
 
 ### Building AppImage on Ubuntu 16.04
+
+*This section describes the Qt 5 build of v0.6 and is being replaced.*
 
 This guide shows how to build a slowmoVideo AppImage in a Docker container with
 [linuxdeployqt release][ldq-r], in this example [version 6][ldq-6].
@@ -74,62 +81,32 @@ exit
 *Content after here is not up-to-date. It may still work, but no guarantee!*
 
 
-### Building for Windows
-
-*This guide is outdated.*
-
-Compiling slowmoVideo for Windows using MXE on Linux:
-
-1.  Get mxe _not_ from http://mxe.cc/ BUT, as long as OpenCV is not in the official branch, from
-    https://github.com/Granjow/mxe/tree/opencv (Changes by Christian Frisson)
-3.  Build opencv, qt, ffmpeg
-    and copy the fixed CMake file (avoids library names like liblibjasper) with:
-    `$ cp replaceOnTime/OpenCVConfig.cmake usr/i686-pc-mingw32/`
-4.  Run cmake for slowmoVideo, but now give a toolchain file:
-    `cmake .. -DCMAKE_TOOLCHAIN_FILE=/PATH_TO_MXE/usr/i686-pc-mingw32/share/cmake/mxe-conf.cmake`
-5.  Compile!
-
-#### Notes
-
-Additionally to slowmoVideo, ffmpeg.exe (32-bit build, static) is required.
-Download it from http://ffmpeg.zeranoe.com/builds/ and put it into the same directory as slowmoUI.exe.
-
-### Building for MacOS
-
-take a look at README.osx for more detailed instruction
-
-
 ## Translating
 
-For this you should be in the `src` subdirectory which contains the `tr/` directory. 
-The tools (`linguist`, `lupdate`, `lrelease`) are available in the `qttools5-dev-tools` package for Debian based systems.
+Translations are the `.ts` files in `src/tr/`. The `.qm` files are generated during the build
+and embedded into slowmoUI. The Qt tools (`lupdate`, `linguist`) are in `/usr/lib/qt6/bin` on
+Ubuntu (packages `qt6-tools-dev-tools` and `qt6-l10n-tools`).
 
 ### Adding your language
-To add your language xx (like fr, it), run the following command to generate the respective .ts file:
 
-    lupdate . -ts tr/slowmoVideo_xx.ts
-    
-After this you can start translating. To make slowmoVideo actually use the translation, add this entry
-to `slowmoUI/resources.qrc`:
+To add your language xx (like fr, it), create the .ts file:
 
-    <qresource lang="xx">
-        <file alias="translations.qm">../tr/slowmoVideo_xx.qm</file>
-    </qresource>
+    /usr/lib/qt6/bin/lupdate src/ -ts src/tr/slowmoVideo_xx.ts
+
+and add it to the `TS_FILES` list in `src/slowmoUI/CMakeLists.txt`.
 
 ### Translation
-First, run `lupdate` to get the newest strings to translate from the code. 
-(Otherwise you might be translating something that does not even exist anymore.)
 
-Then the .ts file can be translated, preferrably with qt’s Linguist, or with any other 
-translation tool you like.
+First update the .ts files with the newest strings from the code (otherwise you might be
+translating something that does not exist anymore):
 
-Finally, to see your translation “in action”, release the .ts file (this creates a .qm file).
+    cmake --build build --target update_translations
 
-    lupdate src/ -ts tr/slowmoVideo_xx.ts
-    linguist tr/slowmoVideo_xx.ts
-    lrelease tr/slowmoVideo_xx.ts
+Then translate the .ts file, preferably with Qt Linguist:
 
-Now you can push your `.ts` file to git.
+    /usr/lib/qt6/bin/linguist src/tr/slowmoVideo_xx.ts
+
+Rebuild to see your translation in action, and commit the `.ts` file.
 
 
 [demos]: http://slowmovideo.granjow.net/videos.html

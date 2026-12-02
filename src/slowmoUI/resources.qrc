@@ -6,16 +6,4 @@
         <file alias="images/shutterFunc.png">res/shutterFunction.png</file>
         <file alias="icons/slowmoIcon.png">res/AppIcon.png</file>
     </qresource>
-    <qresource lang="de" prefix="/">
-        <file alias="translations.qm">../tr/slowmoVideo_de.qm</file>
-    </qresource>
-    <qresource lang="it" prefix="/">
-        <file alias="translations.qm">../tr/slowmoVideo_it.qm</file>
-    </qresource>
-    <qresource lang="fr" prefix="/">
-        <file alias="translations.qm">../tr/slowmoVideo_fr.qm</file>
-    </qresource>
-    <qresource lang="nl" prefix="/">
-        <file alias="translations.qm">../tr/slowmoVideo_nl.qm</file>
-    </qresource>
 </RCC>

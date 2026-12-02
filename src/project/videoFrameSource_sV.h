@@ -11,6 +11,7 @@ the Free Software Foundation, either version 3 of the License, or
 #ifndef VIDEOFRAMESOURCE_SV_H
 #define VIDEOFRAMESOURCE_SV_H
 
+#include <QtCore/QRegularExpression>
 #include "abstractFrameSource_sV.h"
 #include "../lib/defs_sV.hpp"
 #include "../lib/avconvInfo_sV.h"
@@ -59,7 +60,7 @@ public slots:
     void slotUpdateProjectDir();
 
 private:
-    static QRegExp regexFrameNumber;
+    static const QRegularExpression regexFrameNumber;
 
 private:
     QFile m_inFile;

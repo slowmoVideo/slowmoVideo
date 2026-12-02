@@ -101,10 +101,11 @@ int main(int argc, char *argv[]) {
     qDebug() << "OpenCV version: " << CV_MAJOR_VERSION << "."
              << CV_MINOR_VERSION << "." << CV_SUBMINOR_VERSION;
 
-    // Load the translation file from the resource container and use it
+    // Load the translation for the UI language from the resources (:/i18n/slowmoVideo_<lang>.qm)
     QTranslator translator;
-    translator.load(":translations");
-    QApplication::installTranslator(&translator);
+    if (translator.load(QLocale(), "slowmoVideo", "_", ":/i18n")) {
+        QApplication::installTranslator(&translator);
+    }
 
     MainWindow w(projectPath);
 

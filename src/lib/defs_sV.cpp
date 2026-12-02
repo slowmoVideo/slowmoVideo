@@ -1,5 +1,8 @@
 #include "defs_sV.hpp"
 
+#include <QtCore/QObject>
+#include <QtCore/QRegularExpression>
+
 Error_sV::Error_sV(QString msg) :
     m_message(msg)
 {
@@ -63,7 +66,7 @@ QString toString(const CurveType &curveType)
     case CurveType_Linear:
         return QObject::tr("Linear");
     case CurveType_Bezier:
-        return QObject::trUtf8("Bézier");
+        return QObject::tr("Bézier");
     default:
         Q_ASSERT(false);
         return QObject::tr("Unknown curve type");
@@ -100,11 +103,11 @@ QString toString(const InterpolationType &interpolation)
     case InterpolationType_TwowayNew:
         return QObject::tr("Two-way interpolation (accurate)");
     case InterpolationType_Bezier:
-        return QObject::trUtf8("Bézier interpolation");
+        return QObject::tr("Bézier interpolation");
     case InterpolationType_None:
-        return QObject::trUtf8("Linear interpolation");
+        return QObject::tr("Linear interpolation");
     case InterpolationType_Nearest:
-        return QObject::trUtf8("Nearest Frame interpolation");
+        return QObject::tr("Nearest Frame interpolation");
     default:
         return QObject::tr("Unknown interpolation");
     }
@@ -134,10 +137,11 @@ Fps_sV::Fps_sV(int num, int den) noexcept(false) :
 }
 Fps_sV::Fps_sV(QString fpsString) noexcept(false)
 {
-    QRegExp e("(\\d+)\\/(\\d+)");
-    if (e.exactMatch(fpsString)) {
-        num = e.cap(1).toInt();
-        den = e.cap(2).toInt();
+    static const QRegularExpression e(QRegularExpression::anchoredPattern("(\\d+)\\/(\\d+)"));
+    const QRegularExpressionMatch m = e.match(fpsString);
+    if (m.hasMatch()) {
+        num = m.captured(1).toInt();
+        den = m.captured(2).toInt();
         if (den <= 0) {
             throw Error_sV("FPS denominator must be >= 0.");
         }

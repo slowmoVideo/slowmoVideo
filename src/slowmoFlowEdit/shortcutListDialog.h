@@ -12,7 +12,7 @@ the Free Software Foundation, either version 3 of the License, or
 #define SHORTCUTLISTDIALOG_H
 
 #include <QDialog>
-#include <QtCore/QTime>
+#include <QtCore/QElapsedTimer>
 
 namespace Ui {
     class ShortcutListDialog;
@@ -34,7 +34,7 @@ protected:
 private:
     Ui::ShortcutListDialog *ui;
 
-    QTime m_openedAt;
+    QElapsedTimer m_openedAt;
 };
 
 #endif // SHORTCUTLISTDIALOG_H

@@ -21,7 +21,7 @@ class ShutterFunctionFrame : public QFrame
 {
     Q_OBJECT
 public:
-    ShutterFunctionFrame(QWidget * parent = 0, Qt::WindowFlags f = 0);
+    ShutterFunctionFrame(QWidget * parent = 0, Qt::WindowFlags f = Qt::WindowFlags());
 
     void updateValues(float y, float dy);
 

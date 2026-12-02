@@ -89,7 +89,7 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
         qDebug() << "need to find ffmpeg";
         QMessageBox::information( this,
                                  "valid FFMPEG not found", "Please choose a working ffmpeg\n" ,
-                                 QMessageBox::Ok, 0 );
+                                 QMessageBox::Ok );
         PreferencesDialog dialog;
         dialog.exec();
     }

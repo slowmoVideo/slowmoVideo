@@ -109,20 +109,22 @@ QString MainWindow::nextFilename(QString originalName, int shift) const
 {
     if (false) {
         QStringList parts;
-        QRegExp e("(\\d+)");
+        static const QRegularExpression e("(\\d+)");
         int min = originalName.indexOf("_");
         int pos = 0;
         int prevPos = 0;
-        while ((pos = e.indexIn(originalName, pos)) != -1) {
+        QRegularExpressionMatch m;
+        while ((m = e.match(originalName, pos)).hasMatch()) {
+            pos = m.capturedStart();
             parts << originalName.mid(prevPos, pos-prevPos);
 
             if (pos > min) {
-                parts << QVariant(e.cap(1).toInt()+shift).toString();
+                parts << QVariant(m.captured(1).toInt()+shift).toString();
             } else {
-                parts << e.cap(1);
+                parts << m.captured(1);
             }
 
-            pos += e.matchedLength();
+            pos += m.capturedLength();
             prevPos = pos;
         }
         parts << originalName.mid(prevPos);

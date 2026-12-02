@@ -75,7 +75,7 @@ void RenderPreview::slotRenderAt(qreal time)
             prefs.interpolation = m_project->preferences()->renderInterpolationType();
             prefs.size = FrameSize_Orig;
 
-            m_future = QtConcurrent::run(m_project, &Project_sV::render, time, prefs);
+            m_future = QtConcurrent::run(&Project_sV::render, m_project, time, prefs);
             m_futureWatcher.setFuture(m_future);
             if (m_future.isFinished()) {
                 qDebug() << "qFuture has already finished! Manually calling update.";

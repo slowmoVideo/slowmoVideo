@@ -5,21 +5,19 @@
 #include <QtCore/QProcess>
 #include <QtCore/QSettings>
 #include <QImage>
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QTimer>
     
 #include "video_enc.h"
 #include "ffmpeg_writer.h"
-//#include "ffmpegEncode_sV.h"
 #include "defs_sV.hpp"
 // for reporting
 #include "../project/renderTask_sV.h"
     
-QRegExp VideoFFMPEG::regexFrameNumber("frame=\\s*(\\d+)");
+const QRegularExpression VideoFFMPEG::regexFrameNumber("frame=\\s*(\\d+)");
 
 VideoFFMPEG::VideoFFMPEG(int width,int height,double fps,const char *vcodec,const char* vquality,const char *filename)
 {
-	m_videoOut = (VideoOut_sV*)malloc(sizeof(VideoOut_sV));
 	
 	m_filename = strdup(filename);
 	if (vcodec != 0)
@@ -32,23 +30,6 @@ VideoFFMPEG::VideoFFMPEG(int width,int height,double fps,const char *vcodec,cons
 	mHeight = height;
 	mWidth = width;
 
-#if 0	
-	char *pcodec = NULL;
-    if (m_vcodec.length() > 0) {
-        pcodec = (char*)malloc(m_vcodec.length()+1);
-        strcpy(pcodec, m_vcodec.toStdString().c_str());
-    }
-
-    int worked =
-    prepare(m_videoOut, m_filename, pcodec,
-            width, height,
-            fps * width * height,
-            m_fps.den, m_fps.num);
-    if (worked != 0) {
-        //TODO: better here 
-        fprintf(stderr,"cannot create FFMPEG encoder\n");
-    }
-#endif
     process = 0;
 }
 
@@ -64,19 +45,15 @@ VideoFFMPEG::~VideoFFMPEG()
 	}
 	free(m_vcodec);
 	free(m_filename);
-	free(m_videoOut);
 }
 
 #pragma mark -
     
 int VideoFFMPEG::writeFrame(const QImage& frame)
 {
-    //TODO: check this
-#if 0
-	return eatARGB(m_videoOut, frame.bits());
-#else
-	return (-1);
-#endif
+    // Not supported: frames are written as images and encoded by exportFrames().
+    Q_UNUSED(frame);
+    return (-1);
 }
 
 int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progress)
@@ -102,10 +79,10 @@ int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progr
 	last = 0;
 	process = new QProcess;
 	//QObject::connect(process, SIGNAL(started()), this, SLOT(processStarted()));
-	QObject::connect(process, SIGNAL(finished(int)), this, SLOT(encodingFinished(int)));
+	QObject::connect(process, SIGNAL(finished(int,QProcess::ExitStatus)), this, SLOT(encodingFinished(int)));
 	QObject::connect(process,SIGNAL(readyReadStandardOutput()),this,SLOT(readOutput()));
 	QObject::connect(process,SIGNAL(readyReadStandardError()),this,SLOT(readOutput()));
-  QObject::connect(process, SIGNAL(error(QProcess::ProcessError)),
+  QObject::connect(process, SIGNAL(errorOccurred(QProcess::ProcessError)),
             this, SLOT(ffmpegError(QProcess::ProcessError)));
 
   QObject::connect(process, SIGNAL(stateChanged(QProcess::ProcessState)), this, SLOT(process_state_changed()));
@@ -152,18 +129,19 @@ void VideoFFMPEG::processStarted()
 
 void VideoFFMPEG::readOutput()
 {
-	QRegExp regex(regexFrameNumber);
-   
 	//qDebug() << "process read";
 	QString line = process->readAllStandardOutput();
 	//qDebug() << "got [" << line << "]";
 	line = process->readAllStandardError();
  
-    	if (regex.lastIndexIn(line) >= 0) {
-        	//emit signalTaskProgress(;);
-		//qDebug() << "prog update : " << regex.cap(1).toInt();
-		progress->stepProgress(regex.cap(1).toInt()-last);
-		last = regex.cap(1).toInt();
+	// Use the last progress line
+	QRegularExpressionMatch m;
+	for (auto it = regexFrameNumber.globalMatch(line); it.hasNext(); ) {
+		m = it.next();
+	}
+    	if (m.hasMatch()) {
+		progress->stepProgress(m.captured(1).toInt()-last);
+		last = m.captured(1).toInt();
     	}
 	//qDebug() << "got " << line;
     //TODO: may check if we need to stop/cancel here
