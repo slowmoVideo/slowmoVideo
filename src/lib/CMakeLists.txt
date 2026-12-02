@@ -28,7 +28,7 @@ add_library(sVencode STATIC
   ffmpeg_writer.cpp
   video_enc.cpp
 )
-target_link_libraries(sVencode PUBLIC sVcommon sVflow Qt6::Core Qt6::Gui)
+target_link_libraries(sVencode PUBLIC sVcommon sVflow sVinfo Qt6::Core Qt6::Gui)
 
 add_library(sVflowtools STATIC
   flowTools_sV.cpp

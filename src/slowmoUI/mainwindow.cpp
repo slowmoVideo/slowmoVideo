@@ -82,14 +82,11 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     restoreGeometry(settings.value("mainwindow/geometry").toByteArray());
     restoreState(settings.value("mainwindow/windowState").toByteArray());
     
-    if (!settings.contains("binaries/ffmpeg")) {
-        // First start: use ffmpeg from the PATH or the usual locations if it works,
-        // and only ask the user if none is found.
+    {
+        // Use the configured, bundled or PATH ffmpeg (see AvconvInfo::ffmpegExecutable)
+        // and only ask the user if none of them works.
         AvconvInfo ffmpegInfo;
-        if (ffmpegInfo.locate()) {
-            settings.setValue("binaries/ffmpeg", ffmpegInfo.executablePath());
-            settings.sync();
-        } else {
+        if (!ffmpegInfo.locate()) {
             qDebug() << "need to find ffmpeg";
             QMessageBox::information(this, tr("ffmpeg not found"),
                                      tr("slowmoVideo needs ffmpeg to read and write videos, "

@@ -8,11 +8,14 @@
 #include "testProject_sV.h"
 #include "testNodeList_sV.h"
 #include "testVideoInfo_sV.h"
+#include "testAvconvInfo_sV.h"
 
 #include <QtTest/QtTest>
+#include <QCoreApplication>
 
-int main()
+int main(int argc, char *argv[])
 {
+    QCoreApplication app(argc, argv);
     int status = 0;
 
     TestFlowRW_sV flowRW;
@@ -44,6 +47,9 @@ int main()
 
     TestVideoInfo_sV videoInfo;
     status |= QTest::qExec(&videoInfo);
+
+    TestAvconvInfo_sV avconvInfo;
+    status |= QTest::qExec(&avconvInfo);
 
     return status;
 }

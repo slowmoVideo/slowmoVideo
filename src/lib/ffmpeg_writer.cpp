@@ -10,6 +10,7 @@
     
 #include "video_enc.h"
 #include "ffmpeg_writer.h"
+#include "avconvInfo_sV.h"
 #include "defs_sV.hpp"
 // for reporting
 #include "../project/renderTask_sV.h"
@@ -58,7 +59,6 @@ int VideoFFMPEG::writeFrame(const QImage& frame)
 
 int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progress)
 {
-	QSettings settings;
 
 	qDebug() << "exporting frame from : " << filepattern << " to " << m_filename;
 
@@ -81,7 +81,7 @@ int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progr
 	last = 0;
 	m_stderr.clear();
 	m_error.clear();
-	const QString program = settings.value("binaries/ffmpeg", "ffmpeg").toString();
+	const QString program = AvconvInfo::ffmpegExecutable();
 	process = new QProcess;
 	//QObject::connect(process, SIGNAL(started()), this, SLOT(processStarted()));
 	QObject::connect(process, SIGNAL(finished(int,QProcess::ExitStatus)), this, SLOT(encodingFinished(int)));

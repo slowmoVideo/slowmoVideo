@@ -4,12 +4,10 @@
 
 void TestShutterFunction_sV::initTestCase()
 {
-    int i = 0;
-    app = new QCoreApplication(i, NULL);
+    // The QCoreApplication is created in main() (testAll.cpp)
 }
 void TestShutterFunction_sV::cleanupTestCase()
 {
-    delete app;
 }
 
 void TestShutterFunction_sV::testZeroFunction()

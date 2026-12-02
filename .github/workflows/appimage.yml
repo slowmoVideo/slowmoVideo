@@ -1,0 +1,49 @@
+name: AppImage
+
+# Builds the AppImage for version tags, and on demand from the Actions tab.
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0  # git describe needs the tags
+
+      - name: Build the packaging image
+        run: docker build -t slowmovideo-appimage packaging/appimage
+
+      - name: Build the AppImage
+        run: |
+          mkdir -p dist
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD:/src:ro" -v "$PWD/dist:/out" \
+            slowmovideo-appimage
+
+      - name: Smoke test
+        run: |
+          appimage=$(readlink -f dist/*.AppImage)
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          "$appimage" --tools
+          "$appimage" ffmpeg -hide_banner -version
+          # Every bundled program must find all its libraries
+          (cd dist && "$appimage" --appimage-extract > /dev/null)
+          missing=0
+          for exe in dist/squashfs-root/usr/bin/*; do
+            if LD_LIBRARY_PATH=dist/squashfs-root/usr/lib ldd "$exe" 2>&1 | grep "not found"; then
+              echo "Missing libraries: $exe"; missing=1
+            fi
+          done
+          rm -rf dist/squashfs-root
+          exit $missing
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slowmoVideo-AppImage
+          path: dist/*.AppImage
+          if-no-files-found: error

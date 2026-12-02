@@ -20,7 +20,6 @@ private slots:
     void cleanup();
 
 private:
-    QCoreApplication *app;
     Project_sV *m_project;
 
 };

@@ -160,7 +160,7 @@ void VideoFrameSource_sV::extractFramesFor(const FrameSize frameSize, QProcess *
         args << m_dirFramesOrig.absoluteFilePath("frame%05d.png");
     }
 
-    qDebug() << "Extracting frames with " << m_settings.value("binaries/ffmpeg", "ffmpeg").toString() << args;
+    qDebug() << "Extracting frames with " << m_avconvInfo.executablePath() << args;
 //    {
 //        QStringList a2;
 //        a2 << "-version";
@@ -169,7 +169,7 @@ void VideoFrameSource_sV::extractFramesFor(const FrameSize frameSize, QProcess *
 //        qDebug() << process->readAllStandardError();
 //        process->terminate();
 //    }
-    process->start(m_settings.value("binaries/ffmpeg", "ffmpeg").toString(), args);
+    process->start(m_avconvInfo.executablePath(), args);
     qDebug() << process->readAllStandardOutput();
     qDebug() << process->readAllStandardError();
 }
@@ -191,10 +191,8 @@ bool VideoFrameSource_sV::rebuildRequired(const FrameSize frameSize)
 
 void VideoFrameSource_sV::locateFFmpeg()
 {
-    if (m_avconvInfo.locate(m_settings.value("binaries/ffmpeg", "").toString())) {
-        m_settings.setValue("binaries/ffmpeg", m_avconvInfo.executablePath());
-        m_settings.sync();
-    } else {
+    // Not stored in the settings: the bundled ffmpeg path changes with each AppImage start.
+    if (!m_avconvInfo.locate()) {
         throw FrameSourceError(tr("ffmpeg/avconv executable not found! Cannot load video."
                                   "\n(It is also possible that it took a little long to respond "
                                   "due to high workload, so you might want to try again.)"));

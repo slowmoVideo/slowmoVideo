@@ -1,0 +1,35 @@
+#!/bin/sh
+#
+# AppRun of the slowmoVideo AppImage.
+#
+#   slowmoVideo.AppImage [project.sVproj]       starts slowmoUI
+#   slowmoVideo.AppImage <tool> [arguments]     starts another tool, e.g.
+#                                               slowmoRenderer, slowmoFlowEdit, ffmpeg
+#   slowmoVideo.AppImage --tools                lists the tools
+
+HERE=$(dirname "$(readlink -f "$0")")
+APPDIR=${APPDIR:-$HERE}
+export APPDIR
+
+# Environment from the linuxdeploy plugins (e.g. Qt)
+for hook in "$APPDIR"/apprun-hooks/*.sh; do
+    [ -f "$hook" ] && . "$hook"
+done
+
+case "${1:-}" in
+    --tools)
+        ls "$APPDIR/usr/bin"
+        exit 0
+        ;;
+    */*|"")
+        ;;
+    *)
+        if [ -x "$APPDIR/usr/bin/$1" ]; then
+            tool=$1
+            shift
+            exec "$APPDIR/usr/bin/$tool" "$@"
+        fi
+        ;;
+esac
+
+exec "$APPDIR/usr/bin/slowmoUI" "$@"

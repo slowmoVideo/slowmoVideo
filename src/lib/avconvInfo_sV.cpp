@@ -2,6 +2,10 @@
 
 #include <QProcess>
 #include <QFileInfo>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QCoreApplication>
+#include <QDebug>
 
 AvconvInfo::AvconvInfo() :
     m_executablePath(""),
@@ -20,43 +24,63 @@ bool AvconvInfo::testAvconvExecutable(QString path)
     return output.size() > 0;
 
 }
+QString AvconvInfo::bundledExecutable()
+{
+    if (QCoreApplication::instance() == nullptr) {
+        return QString();
+    }
+    const QFileInfo bundled(QCoreApplication::applicationDirPath() + "/ffmpeg");
+    if (bundled.isFile() && bundled.isExecutable()) {
+        return bundled.absoluteFilePath();
+    }
+    return QString();
+}
+
+QString AvconvInfo::ffmpegExecutable()
+{
+    const QString configured = QSettings().value("binaries/ffmpeg").toString().trimmed();
+    const bool userChoice = configured.contains('/');
+    if (userChoice) {
+        const QFileInfo info(configured);
+        if (info.isFile() && info.isExecutable()) {
+            return configured;
+        }
+        qDebug() << "Configured ffmpeg" << configured << "does not exist; using automatic detection.";
+    }
+
+    const QString bundled = bundledExecutable();
+    if (!bundled.isEmpty()) {
+        return bundled;
+    }
+
+    // A bare program name in the settings (e.g. "avconv") is still looked up in the PATH first.
+    QStringList names;
+    if (!userChoice && !configured.isEmpty()) {
+        names << configured;
+    }
+    names << "ffmpeg" << "avconv";
+    for (const QString &name : names) {
+        const QString found = QStandardPaths::findExecutable(name);
+        if (!found.isEmpty()) {
+            return found;
+        }
+    }
+    return "ffmpeg";
+}
+
 bool AvconvInfo::locate(QString executablePath)
 {
-    QStringList paths;
+    const QString path = executablePath.isEmpty() ? ffmpegExecutable() : executablePath;
 
-    if (executablePath.size() > 0) {
-        paths << executablePath;
-    }
-
-    paths
-          << "ffmpeg"
-          << "/usr/bin/ffmpeg"
-          << "/usr/local/bin/ffmpeg"
-          << "avconv"
-          << "/usr/bin/avconv"
-          << "/usr/local/bin/avconv"
-             ;
-
-    bool found = false;
-    foreach (QString path, paths) {
-        if (testAvconvExecutable(path)) {
-            m_executablePath = path;
-            found = true;
-            identify();
-            break;
-        }
-    }
-
-    if (found) {
+    if (testAvconvExecutable(path)) {
+        m_executablePath = path;
+        identify();
         printInfo();
-    } else {
-        qDebug() << "Did not find avconv/ffmpeg. Searched at the following locations:";
-        foreach (QString path, paths) {
-            qDebug() << "* " << QFileInfo(path).absoluteFilePath();
-        }
+        return true;
     }
 
-    return found;
+    qDebug() << "No working avconv/ffmpeg found at" << path;
+    return false;
 }
 
 void AvconvInfo::identify()
@@ -76,7 +100,7 @@ void AvconvInfo::identify()
 
 void AvconvInfo::printInfo() const
 {
-    qDebug() << "Found avconv/ffmpeg executable at " << QFileInfo(m_executablePath).absoluteFilePath() <<
+    qDebug() << "Found avconv/ffmpeg executable at " << m_executablePath <<
                 "\n\tDistribution: " << (m_dist == Dist_avconv ? "avconv" : "ffmpeg");
 }
 

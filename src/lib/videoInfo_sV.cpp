@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 
 #include "videoInfo_sV.h"
+#include "avconvInfo_sV.h"
 
 #include <QtCore/QRegularExpression>
 #include "defs_sV.hpp"
@@ -27,8 +28,7 @@ VideoInfoSV getInfo(const char filename[])
     //flush(stdout);
 
 	QProcess ffmpeg;
-    QSettings settings;
-	QString prog = settings.value("binaries/ffmpeg", "ffmpeg").toString();
+	QString prog = AvconvInfo::ffmpegExecutable();
 	QStringList args;
 	args << "-i" << filename;
 	args << "-f" << "null";

@@ -4,12 +4,10 @@
 
 void TestXmlProjectRW_sV::initTestCase()
 {
-    int i = 0;
-    app = new QCoreApplication(i, NULL);
+    // The QCoreApplication is created in main() (testAll.cpp)
 }
 void TestXmlProjectRW_sV::cleanupTestCase()
 {
-    delete app;
 }
 
 void TestXmlProjectRW_sV::init()

@@ -67,14 +67,13 @@ install(TARGETS slowmoUI RUNTIME DESTINATION bin)
 file(WRITE "${PROJECT_BINARY_DIR}/slowmoUI.desktop"
 "[Desktop Entry]
 Type=Application
-Comment=Slow Motion Video
-Exec=slowmoUI
-GenericName=slowmoVideo
+Name=slowmoVideo
+GenericName=Slow-motion video
+Comment=Create slow-motion videos with optical flow
+Exec=slowmoUI %f
 Icon=slowmoUI
-MimeType=
-Name=slowmoUI
 Terminal=false
 Categories=Qt;AudioVideo;Video;
 ")
-install(FILES res/AppIcon.png DESTINATION share/pixmaps RENAME slowmoUI.png)
+install(FILES res/AppIcon-256.png DESTINATION share/icons/hicolor/256x256/apps RENAME slowmoUI.png)
 install(FILES ${PROJECT_BINARY_DIR}/slowmoUI.desktop DESTINATION share/applications)

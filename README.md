@@ -35,45 +35,41 @@ ctest --test-dir build
 build/src/slowmoUI/slowmoUI
 ```
 
-### Building AppImage on Ubuntu 16.04
+### Building the AppImage
 
-*This section describes the Qt 5 build of v0.6 and is being replaced.*
-
-This guide shows how to build a slowmoVideo AppImage in a Docker container with
-[linuxdeployqt release][ldq-r], in this example [version 6][ldq-6].
-
-See [Packaging native binaries][ai] for more information on AppImage packaging.
+The AppImage is built in a Docker container based on Ubuntu 24.04, so it runs on
+distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+).
+The image contains Qt from the official binaries, linuxdeploy, appimagetool and the
+ffmpeg build that is bundled. See [`packaging/appimage`](packaging/appimage).
 
 ```bash
-# Create the Docker image from the Dockerfile in this directory
-# This can take some time as it will build OpenCV from source.
-cd docs
-docker build . -name sv-appimage-builder
-cd ..
-
-# Run the container to build slowmoVideo from the current directory.
-#
-# This will build the AppImage and copy it to /__build.
-# With the volume mount, the AppImage will be available on the host. 
-mkdir appimage
-docker run -it --rm -v $(pwd):/slowmoVideo -v $(pwd)/appimage:/__build sv-appimage-builder
+git submodule update --init
+docker build -t slowmovideo-appimage packaging/appimage
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD:/src:ro" -v "$PWD/dist:/out" slowmovideo-appimage
+# → dist/slowmoVideo-<version>-x86_64.AppImage
 ```
 
-If you want to compile a different version, run the steps manually inside the
-container, for example:
+The AppImage starts slowmoUI. The other tools are started with their name as the
+first argument:
 
 ```bash
-docker run -it --rm -v $(pwd)/sv-appimage:/__build sv-appimage-builder bash
-cd slowmoVideo
-git checkout v0.6
-cd /
-./docker-build-appimage.sh
-exit
+./slowmoVideo-x86_64.AppImage                            # slowmoUI
+./slowmoVideo-x86_64.AppImage slowmoRenderer --help
+./slowmoVideo-x86_64.AppImage slowmoFlowEdit
+./slowmoVideo-x86_64.AppImage --tools                    # list all tools
 ```
 
-[ldq-r]: https://github.com/probonopd/linuxdeployqt/releases
-[ldq-6]: https://github.com/probonopd/linuxdeployqt/releases/download/6/linuxdeployqt-6-x86_64.AppImage
-[ai]: https://docs.appimage.org/packaging-guide/from-source/native-binaries.html
+GitHub Actions builds the AppImage for every `v*` tag and on demand
+(workflow *AppImage*).
+
+**ffmpeg:** the AppImage contains a static GPL build of ffmpeg from
+[FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds), which slowmoVideo uses
+unless another ffmpeg is selected in the preferences. Its version and links to its
+source are in `usr/share/doc/ffmpeg/SOURCE.md` inside the AppImage. Outside the AppImage,
+slowmoVideo uses `ffmpeg` from the `PATH`.
+
+slowmoVideo is also available on [Flathub](https://flathub.org/apps/net.granjow.slowmovideo).
 
 
 ----

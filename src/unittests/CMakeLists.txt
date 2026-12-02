@@ -9,6 +9,7 @@ add_executable(UnitTests
   testProject_sV.cpp
   testNodeList_sV.cpp
   testVideoInfo_sV.cpp
+  testAvconvInfo_sV.cpp
   testAll.cpp
 )
 target_link_libraries(UnitTests PRIVATE sVproj sVinfo sVflowtools Qt6::Test Qt6::Concurrent)

@@ -24,6 +24,15 @@ First usability fixes from the walkthrough in spec 003:
 * Changed: The rendering dialog opens on its first tab
 * Changed: Preferences no longer mark the optional V3D flowBuilder path as an error when it is empty, and explain why OpenCL is unavailable (#193)
 
+Packaging (spec 002):
+
+* Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)
+* Added: The AppImage bundles ffmpeg (static GPL build from FFmpeg-Builds); it is used unless another ffmpeg is selected in the preferences
+* Fixed: The AppImage contains all tools, including the flow editor (#190): `slowmoVideo.AppImage slowmoFlowEdit`
+* Changed: The ffmpeg setting is empty by default, meaning automatic (bundled ffmpeg, then the `PATH`); a stale path falls back to automatic
+* Added: GitHub Actions builds the AppImage for version tags
+* Removed: The Ubuntu 16.04 / linuxdeployqt build files
+
 ## v0.6.2 – 2022-12-19
 
 This release adds support for Dutch, contributed by [Vistaus](https://github.com/Vistaus).

@@ -14,7 +14,10 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
 {
     ui->setupUi(this);
     ui->buildFlow->setText(m_settings.value("binaries/v3dFlowBuilder", "").toString());
-    ui->ffmpeg->setText(m_settings.value("binaries/ffmpeg", "ffmpeg").toString());
+    // Empty means automatic: bundled ffmpeg, then ffmpeg from the PATH.
+    const QString ffmpegSetting = m_settings.value("binaries/ffmpeg").toString();
+    ui->ffmpeg->setText(ffmpegSetting.contains('/') ? ffmpegSetting : QString());
+    ui->ffmpeg->setPlaceholderText(tr("Automatic: %1").arg(AvconvInfo::ffmpegExecutable()));
     ui->buildFlow->setPlaceholderText(tr("Optional: location of slowmoFlowBuilder (V3D)"));
 
 // TODO: qcombox box instead ?
@@ -109,7 +112,9 @@ void PreferencesDialog::accept()
     m_settings.setValue("preferences/flowMethod", method);
 
     // ffmpeg location
-    if (AvconvInfo::testAvconvExecutable(ui->ffmpeg->text())) {
+    if (ui->ffmpeg->text().trimmed().isEmpty()) {
+        m_settings.remove("binaries/ffmpeg");
+    } else if (AvconvInfo::testAvconvExecutable(ui->ffmpeg->text())) {
         m_settings.setValue("binaries/ffmpeg", ui->ffmpeg->text());
     } else {
         qDebug() << "Not a valid ffmpeg/avconv executable: " << ui->ffmpeg->text();

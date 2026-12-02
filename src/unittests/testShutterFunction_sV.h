@@ -19,7 +19,6 @@ private slots:
     void testInvalidFunction();
 
 private:
-    QCoreApplication *app;
 };
 
 #endif // TESTSHUTTERFUNCTION_SV_H
