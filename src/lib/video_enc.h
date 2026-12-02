@@ -15,6 +15,8 @@ public:
     virtual ~VideoWriter() {};
     virtual int writeFrame(const QImage& frame) = 0;
     virtual int exportFrames(QString filepattern,int first,RenderTask_sV* progress) = 0;
+    /// Describes the last error (e.g. ffmpeg's exit code and output); empty if there was none.
+    virtual QString errorMessage() const { return QString(); }
 };
 
 VideoWriter* CreateVideoWriter( const char* filename, int width,int height,double fps,const char* codec);

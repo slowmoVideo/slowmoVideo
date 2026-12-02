@@ -22,7 +22,7 @@ class VideoWriter;
 class RenderTask_sV;
 
 /// Produces videos from frames.
-// store temporary frame on disk (png) then export with "ffmpeg" or quicktime
+// store temporary frame on disk (png) then export with ffmpeg
 class exportVideoRenderTarget : public AbstractRenderTarget_sV
 {
 public:
@@ -30,9 +30,9 @@ public:
     exportVideoRenderTarget(RenderTask_sV *parentRenderTask);
     virtual ~exportVideoRenderTarget();
 
-    void openRenderTarget() noexcept(false) {} ;
+    /// Throws an error if the output directory cannot be created or written to.
+    void openRenderTarget() noexcept(false);
 
-    /// openRenderTarget() will throw an error if the target file cannot be opened.
     void setTargetFile(const QString& filename);
     /// Set a custom video codec
     void setVcodec(const QString& codec);
@@ -51,6 +51,7 @@ private:
     int m_width;
     int m_height;
     int first; // first frame to be written
+    int m_framesWritten;
 	
     // png temp
     QDir m_targetDir;

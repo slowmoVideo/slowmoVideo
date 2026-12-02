@@ -27,6 +27,8 @@ private:
     static const QRegularExpression regexFrameNumber;
     RenderTask_sV *progress;
     int last;
+    QString m_stderr; ///< ffmpeg output (end of it) for error messages
+    QString m_error;
 
 public:
     VideoFFMPEG(int width,int height,double fps,const char *vcodec,const char* vquality,const char *filename);
@@ -34,6 +36,7 @@ public:
     
     int writeFrame(const QImage& frame);
     int exportFrames(QString filepattern,int first, RenderTask_sV *progress);
+    QString errorMessage() const override { return m_error; }
 
 public slots:
 	void processStarted();

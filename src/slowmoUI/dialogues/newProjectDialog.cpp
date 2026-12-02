@@ -13,6 +13,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "project/videoFrameSource_sV.h"
 #include "project/imagesFrameSource_sV.h"
+#include "project/projectPreferences_sV.h"
 
 
 #include <QtCore/QFile>
@@ -71,6 +72,13 @@ Project_sV* NewProjectDialog::buildProject() noexcept(false)
         m_settings.setValue("directories/lastInputImage", QFileInfo(m_images.last()).absolutePath());
     }
     project->loadFrameSource(frameSource);
+
+    // Render and canvas frame rate default to the source frame rate (instead of 24 fps)
+    const Fps_sV *sourceFps = frameSource->fps();
+    if (sourceFps != nullptr && sourceFps->fps() > 0) {
+        project->preferences()->renderFPS() = *sourceFps;
+        project->preferences()->canvas_xAxisFPS() = *sourceFps;
+    }
 
     m_settings.setValue("directories/lastProjectDir", ui->projectDir->text());
     m_settings.setValue("directories/lastProjectDir", ui->projectDir->text());

@@ -10,6 +10,9 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "imagesRenderTarget_sV.h"
 
+#include <QtCore/QFileInfo>
+#include <QtCore/QObject>
+
 #include <QtCore/QDebug>
 
 ImagesRenderTarget_sV::ImagesRenderTarget_sV(RenderTask_sV *parentRenderTask) :
@@ -33,6 +36,16 @@ bool ImagesRenderTarget_sV::setFilenamePattern(const QString pattern)
     return false;
 }
 
+void ImagesRenderTarget_sV::openRenderTarget() noexcept(false)
+{
+    if (!m_targetDir.exists() && !m_targetDir.mkpath(".")) {
+        throw Error_sV(QObject::tr("Could not create the output directory %1.").arg(m_targetDir.absolutePath()));
+    }
+    if (!QFileInfo(m_targetDir.absolutePath()).isWritable()) {
+        throw Error_sV(QObject::tr("The output directory %1 is not writable.").arg(m_targetDir.absolutePath()));
+    }
+}
+
 void ImagesRenderTarget_sV::slotConsumeFrame(const QImage &image, const int frameNumber)
 {
     if (!m_targetDir.exists()) {
@@ -44,6 +57,7 @@ void ImagesRenderTarget_sV::slotConsumeFrame(const QImage &image, const int fram
     ok = image.save(path);
     if (!ok) {
         qDebug() << "  Writing image to " << path << " failed!";
+        throw Error_sV(QObject::tr("Could not write the image %1.").arg(path));
     } else {
         qDebug() << "  Saved frame number " << frameNumber << " to " << path;
     }

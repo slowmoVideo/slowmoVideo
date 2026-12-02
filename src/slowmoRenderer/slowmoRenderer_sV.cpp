@@ -78,7 +78,7 @@ void SlowmoRenderer_sV::load(QString filename) noexcept(false)
 
         connect(m_project->renderTask(), SIGNAL(signalNewTask(QString,int)), this, SLOT(slotTaskSize(QString,int)));
         connect(m_project->renderTask(), SIGNAL(signalTaskProgress(int)), this, SLOT(slotProgressInfo(int)));
-        connect(m_project->renderTask(), SIGNAL(signalRenderingAborted(QString)), this, SLOT(slotFinished(QString)));
+        connect(m_project->renderTask(), SIGNAL(signalRenderingAborted(QString)), this, SLOT(slotFailed(QString)));
         connect(m_project->renderTask(), SIGNAL(signalRenderingFinished(QString)), this, SLOT(slotFinished(QString)));
         connect(m_project->renderTask(), SIGNAL(signalRenderingStopped(QString)), this, SLOT(slotFinished(QString)));
 
@@ -109,7 +109,7 @@ void SlowmoRenderer_sV::create() noexcept(false)
         
         connect(m_project->renderTask(), SIGNAL(signalNewTask(QString,int)), this, SLOT(slotTaskSize(QString,int)));
         connect(m_project->renderTask(), SIGNAL(signalTaskProgress(int)), this, SLOT(slotProgressInfo(int)));
-        connect(m_project->renderTask(), SIGNAL(signalRenderingAborted(QString)), this, SLOT(slotFinished(QString)));
+        connect(m_project->renderTask(), SIGNAL(signalRenderingAborted(QString)), this, SLOT(slotFailed(QString)));
         connect(m_project->renderTask(), SIGNAL(signalRenderingFinished(QString)), this, SLOT(slotFinished(QString)));
         connect(m_project->renderTask(), SIGNAL(signalRenderingStopped(QString)), this, SLOT(slotFinished(QString)));
         
@@ -225,6 +225,12 @@ void SlowmoRenderer_sV::slotTaskSize(QString desc, int size)
 {
     std::cout << desc.toStdString() << std::endl;
     m_taskSize = size;
+}
+
+void SlowmoRenderer_sV::slotFailed(QString message)
+{
+    m_failed = true;
+    std::cerr << std::endl << message.toStdString() << std::endl;
 }
 
 void SlowmoRenderer_sV::slotFinished(QString time)

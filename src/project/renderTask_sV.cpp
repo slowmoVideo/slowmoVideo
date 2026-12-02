@@ -83,6 +83,7 @@ void RenderTask_sV::slotStopRendering()
 void RenderTask_sV::setupProgress(QString desc, int taskSize)
 {
 	//qDebug() << "setup progress call " << desc << " size " << taskSize;
+	currentProgress = 0;
 	emit signalNewTask(desc,taskSize);
 }
 
@@ -168,10 +169,9 @@ void RenderTask_sV::slotContinueRendering()
 {
     qDebug()<<"Starting rendering process in Thread "<<thread()->currentThreadId();   
 
-    /* real workhorse, need to account for exporting */
-    setupProgress(tr("Rendering Slow-Mo …"), 2* int(m_prefs.fps().fps() * (m_timeEnd-m_timeStart)));
+    const int framesTotal = qMax(1, int(m_prefs.fps().fps() * (m_timeEnd-m_timeStart) + .5));
+    setupProgress(tr("Rendering Slow-Mo …"), framesTotal);
         
-    //TODO: initialize
     m_stopwatch.start();
     
     m_nextFrameTime=m_timeStart;
@@ -182,18 +182,21 @@ void RenderTask_sV::slotContinueRendering()
     m_nextFrameTime = snapped;
     
     Q_ASSERT(int((m_nextFrameTime - m_project->nodes()->startTime()) * m_prefs.fps().fps() + .5) == framesBefore);
-    
+
+    // Set when rendering fails; the task then ends with signalRenderingAborted.
+    QString failure;
+    bool stoppedByUser = false;
+
     try {
     	m_renderTarget->openRenderTarget();
     } catch (Error_sV &err) {
-            m_stopRendering = true;
-            emit signalRenderingAborted(tr("Rendering aborted.") + " " + err.message());
-            return;
+        failure = err.message();
     }
     
     // render loop
     // TODO: add more threading here
-    while(m_nextFrameTime<m_timeEnd) {
+    int framesDone = 0;
+    while (failure.isEmpty() && m_nextFrameTime<m_timeEnd) {
     	    QCoreApplication::processEvents();
     	    
         // Checks if the process should be aborted
@@ -204,9 +207,7 @@ void RenderTask_sV::slotContinueRendering()
         if (abort) {
         	// user stop the process
             qDebug()<<"Aborting Rendering process in Thread "<<thread()->currentThreadId();
-						m_renderTimeElapsed = m_stopwatch.elapsed();
-            emit signalRenderingStopped(QTime().addMSecs(m_renderTimeElapsed).toString("hh:mm:ss"));
-        	qDebug() << "Rendering stopped after " << QTime().addMSecs(m_renderTimeElapsed).toString("hh:mm:ss");
+            stoppedByUser = true;
             break;
         }
         
@@ -215,10 +216,19 @@ void RenderTask_sV::slotContinueRendering()
         qreal srcTime = m_project->nodes()->sourceTime(m_nextFrameTime);
         
         qDebug() << "Rendering frame number " << outputFrame << " @" << m_nextFrameTime << " from source time " << srcTime;
-        updateMessage(tr("Rendering frame %1 @ %2 s  from input position: %3 s (frame %4)")
-                            .arg( QString::number(outputFrame),QString::number(m_nextFrameTime),
-                                  QString::number(srcTime),
-                                  QString::number(srcTime*m_project->frameSource()->fps()->fps())
+
+        QString remaining;
+        if (framesDone > 0) {
+            const qint64 msPerFrame = m_stopwatch.elapsed() / framesDone;
+            remaining = tr("About %1 remaining.").arg(
+                        QTime(0,0).addMSecs(msPerFrame * qMax(0, framesTotal - framesDone)).toString("hh:mm:ss"));
+        }
+        updateMessage(tr("Rendering frame %1 of %2 @ %3 s from input position %4 s (frame %5)\n%6")
+                            .arg( QString::number(framesDone+1), QString::number(framesTotal),
+                                  QString::number(m_nextFrameTime, 'f', 2),
+                                  QString::number(srcTime, 'f', 2),
+                                  QString::number(srcTime*m_project->frameSource()->fps()->fps(), 'f', 2),
+                                  remaining
                              ) );
            
     	 try {
@@ -226,44 +236,45 @@ void RenderTask_sV::slotContinueRendering()
 
                 m_renderTarget->slotConsumeFrame(rendered, outputFrame);
                 m_nextFrameTime = m_nextFrameTime + 1/m_prefs.fps().fps();
+                framesDone++;
 
-                updateProgress( (m_nextFrameTime-m_timeStart) * m_prefs.fps().fps() );
+                updateProgress(framesDone);
                 
-            } catch (FlowBuildingError &err) {
-                m_stopRendering = true;
-                emit signalRenderingAborted(err.message());
             } catch (InterpolationError &err) {
                 updateMessage(err.message());
+            } catch (Error_sV &err) {
+                // Includes FlowBuildingError
+                failure = err.message();
             }
-        
-        
     } /* while */
-    
-    
-    // Checks if the process should be aborted
-    mutex.lock();
-    bool abort = m_stopRendering;
-    mutex.unlock();
-        
-    if (abort) {
-						qDebug() << "Rendering : aborting";
-						updateMessage(tr("Rendering : aborting"));
-	  } else {
-						//TODO: closing rendering project
-						qDebug() << "Rendering : exporting";
-						updateMessage(tr("Rendering : exporting"));
-						m_renderTarget->closeRenderTarget();
-	  }
 
-		m_renderTimeElapsed = m_stopwatch.elapsed();
-		qDebug() << "time : " << m_renderTimeElapsed;
-		emit signalRenderingFinished(QTime(0,0).addMSecs(m_renderTimeElapsed).toString("hh:mm:ss"));
-		qDebug() << "Rendering stopped after " << QTime(0,0).addMSecs(m_renderTimeElapsed).toString("hh:mm:ss");
-   
-		qDebug()<<"Rendering process finished in Thread "<<thread()->currentThreadId();
+    if (failure.isEmpty() && !stoppedByUser) {
+        qDebug() << "Rendering : exporting";
+        updateMessage(tr("Rendering : exporting"));
+        try {
+            m_renderTarget->closeRenderTarget();
+        } catch (Error_sV &err) {
+            failure = err.message();
+        }
+    }
+
+    m_renderTimeElapsed = m_stopwatch.elapsed();
+    const QString timeTaken = QTime(0,0).addMSecs(m_renderTimeElapsed).toString("hh:mm:ss");
+    qDebug() << "Rendering ended after " << timeTaken;
+    qDebug()<<"Rendering process finished in Thread "<<thread()->currentThreadId();
 
     // Set _working to false, meaning the process can't be aborted anymore.
     mutex.lock();
     _working = false;
     mutex.unlock();
+
+    // Exactly one of these signals ends the task.
+    if (!failure.isEmpty()) {
+        qDebug() << "Rendering failed: " << failure;
+        emit signalRenderingAborted(tr("Rendering failed.") + "\n\n" + failure);
+    } else if (stoppedByUser) {
+        emit signalRenderingStopped(timeTaken);
+    } else {
+        emit signalRenderingFinished(timeTaken);
+    }
 }

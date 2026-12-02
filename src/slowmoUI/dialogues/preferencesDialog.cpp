@@ -15,7 +15,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     ui->setupUi(this);
     ui->buildFlow->setText(m_settings.value("binaries/v3dFlowBuilder", "").toString());
     ui->ffmpeg->setText(m_settings.value("binaries/ffmpeg", "ffmpeg").toString());
-    ui->buildFlow->setPlaceholderText(QApplication::translate("PreferencesDialog", "flowBuilder binary location", 0));
+    ui->buildFlow->setPlaceholderText(tr("Optional: location of slowmoFlowBuilder (V3D)"));
 
 // TODO: qcombox box instead ?
     m_flowMethodGroup.addButton(ui->methodOCV,-1);
@@ -34,6 +34,10 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     }
     else {
         ui->methodOCL->setEnabled(false);
+        ui->methodOCL->setToolTip(tr("Not available: this build of slowmoVideo has no OpenCL optical flow. "
+                                     "The OpenCL module it used does not exist in OpenCV 4."));
+        ui->ocl_device->setEnabled(false);
+        ui->ocl_device->setToolTip(ui->methodOCL->toolTip());
     }
     ui->preferredOpenCVAlgo->clear();
     ui->preferredOpenCVAlgo->addItem(tr("Farneback"), QVariant(2));
@@ -130,9 +134,16 @@ void PreferencesDialog::slotValidateFlowBinary()
     if (FlowSourceV3D_sV::validateFlowBinary(ui->buildFlow->text())) {
         ui->buildFlow->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colOk.name()));
         ui->methodV3D->setEnabled(true);
+        ui->methodV3D->setToolTip(QString());
+    } else if (ui->buildFlow->text().isEmpty()) {
+        // V3D is optional; no binary is not an error.
+        ui->buildFlow->setStyleSheet(QString());
+        ui->methodV3D->setEnabled(false);
+        ui->methodV3D->setToolTip(tr("Optional: set the location of the V3D flowBuilder binary to use V3D."));
     } else {
         ui->buildFlow->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
         ui->methodV3D->setEnabled(false);
+        ui->methodV3D->setToolTip(tr("%1 is not a working flowBuilder binary.").arg(ui->buildFlow->text()));
         //ui->methodOCV->setChecked(true);
     }
 }

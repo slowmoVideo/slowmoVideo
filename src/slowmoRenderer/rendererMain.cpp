@@ -256,4 +256,6 @@ int main(int argc, char *argv[])
     else
 	renderer.start();
 
+    return renderer.failed() ? 1 : 0;
+
 }

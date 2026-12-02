@@ -64,6 +64,8 @@ int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progr
 
 	QStringList args;
 
+	// Overwrite: the rendering dialog already asked the user.
+	args << "-y";
 	args << "-r" << QString::number(movieFPS);
 	args << "-f" << "image2";
 	if (first != 0)
@@ -77,6 +79,9 @@ int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progr
 
 	this->progress = progress;
 	last = 0;
+	m_stderr.clear();
+	m_error.clear();
+	const QString program = settings.value("binaries/ffmpeg", "ffmpeg").toString();
 	process = new QProcess;
 	//QObject::connect(process, SIGNAL(started()), this, SLOT(processStarted()));
 	QObject::connect(process, SIGNAL(finished(int,QProcess::ExitStatus)), this, SLOT(encodingFinished(int)));
@@ -87,9 +92,10 @@ int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progr
 
   QObject::connect(process, SIGNAL(stateChanged(QProcess::ProcessState)), this, SLOT(process_state_changed()));
 
-	process->start(settings.value("binaries/ffmpeg", "ffmpeg").toString(), args);
+	process->start(program, args);
 	if (!process->waitForStarted()) {
 		qDebug() << "can't start encoding !";
+		m_error = tr("Could not start ffmpeg (%1).").arg(program);
 	  process->deleteLater();
 	  process = 0;
 		return 1;
@@ -97,13 +103,29 @@ int VideoFFMPEG::exportFrames(QString filepattern,int first,RenderTask_sV *progr
 
 	// warn: default timeout at 30s !
 	process->waitForFinished(-1); // let time goes on !
-	qDebug() << process->readAllStandardOutput();
-    	qDebug() << process->readAllStandardError();
+	readOutput();
 	process->terminate();
-	qDebug() << "exit : " << process->exitStatus();
+	const QProcess::ExitStatus status = process->exitStatus();
+	const int exitCode = process->exitCode();
+	qDebug() << "exit : " << status << exitCode;
 
 	delete process;
 	process = 0;
+
+	if (status != QProcess::NormalExit || exitCode != 0) {
+		// Last lines of ffmpeg's output usually contain the reason
+		QStringList lines = m_stderr.split(QRegularExpression("[\\r\\n]+"), Qt::SkipEmptyParts);
+		const QString tail = lines.mid(qMax(0, lines.size() - 5)).join("\n");
+		if (status != QProcess::NormalExit) {
+			m_error = tr("ffmpeg crashed while encoding %1.").arg(m_filename);
+		} else {
+			m_error = tr("ffmpeg could not encode %1 (exit code %2).").arg(m_filename).arg(exitCode);
+		}
+		if (!tail.isEmpty()) {
+			m_error += "\n\n" + tail;
+		}
+		return 1;
+	}
 	return 0;
 }
 
@@ -133,13 +155,14 @@ void VideoFFMPEG::readOutput()
 	QString line = process->readAllStandardOutput();
 	//qDebug() << "got [" << line << "]";
 	line = process->readAllStandardError();
+	m_stderr = (m_stderr + line).right(4000);
  
 	// Use the last progress line
 	QRegularExpressionMatch m;
 	for (auto it = regexFrameNumber.globalMatch(line); it.hasNext(); ) {
 		m = it.next();
 	}
-    	if (m.hasMatch()) {
+    	if (m.hasMatch() && progress != nullptr) {
 		progress->stepProgress(m.captured(1).toInt()-last);
 		last = m.captured(1).toInt();
     	}

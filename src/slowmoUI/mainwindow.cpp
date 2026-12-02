@@ -39,6 +39,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "aboutDialog.h"
 
 #include "lib/defs_sV.hpp"
+#include "lib/avconvInfo_sV.h"
 #include "project/renderTask_sV.h"
 #include "project/xmlProjectRW_sV.h"
 #include "project/abstractFrameSource_sV.h"
@@ -71,7 +72,7 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     createDockWindows();
     
     updateWindowTitle();
-    setWindowIcon(QIcon(":icons/slowmoIcon.png"));
+    setWindowIcon(QIcon(":/icons/slowmoIcon.png"));
     
     QSettings settings;
     bool show = settings.value("ui/displayHelp", true).toBool();
@@ -81,17 +82,26 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     restoreGeometry(settings.value("mainwindow/geometry").toByteArray());
     restoreState(settings.value("mainwindow/windowState").toByteArray());
     
+    if (!settings.contains("binaries/ffmpeg")) {
+        // First start: use ffmpeg from the PATH or the usual locations if it works,
+        // and only ask the user if none is found.
+        AvconvInfo ffmpegInfo;
+        if (ffmpegInfo.locate()) {
+            settings.setValue("binaries/ffmpeg", ffmpegInfo.executablePath());
+            settings.sync();
+        } else {
+            qDebug() << "need to find ffmpeg";
+            QMessageBox::information(this, tr("ffmpeg not found"),
+                                     tr("slowmoVideo needs ffmpeg to read and write videos, "
+                                        "but could not find it. Please select the ffmpeg program "
+                                        "in the preferences."));
+            PreferencesDialog dialog;
+            dialog.exec();
+        }
+    }
+
     if (!projectPath.isEmpty()) {
         loadProject(projectPath);
-    }
-    
-    if (!settings.contains("binaries/ffmpeg")) {
-        qDebug() << "need to find ffmpeg";
-        QMessageBox::information( this,
-                                 "valid FFMPEG not found", "Please choose a working ffmpeg\n" ,
-                                 QMessageBox::Ok );
-        PreferencesDialog dialog;
-        dialog.exec();
     }
 }
 
@@ -581,18 +591,24 @@ void MainWindow::slotShowRenderDialog()
             connect(task, SIGNAL(signalItemDesc(QString)), m_renderProgressDialog, SLOT(slotTaskItemDescription(QString)));
             connect(task, SIGNAL(signalTaskProgress(int)), m_renderProgressDialog, SLOT(slotTaskProgress(int)));
             connect(task, SIGNAL(signalRenderingFinished(QString)), m_renderProgressDialog, SLOT(slotAllTasksFinished(QString)));
-            connect(task, SIGNAL(signalRenderingAborted(QString)), this, SLOT(slotRenderingAborted(QString)));
             connect(task, SIGNAL(signalRenderingAborted(QString)), m_renderProgressDialog, SLOT(close()));
-            connect(task, SIGNAL(signalRenderingStopped(QString)), m_renderProgressDialog, SLOT(slotAborted(QString)));
+            connect(task, SIGNAL(signalRenderingAborted(QString)), this, SLOT(slotRenderingAborted(QString)));
+            connect(task, &RenderTask_sV::signalRenderingStopped, m_renderProgressDialog, [this](const QString &time) {
+                m_renderProgressDialog->slotAborted(tr("Rendering stopped after %1.").arg(time));
+            });
             connect(m_renderProgressDialog, SIGNAL(signalAbortTask()), task, SLOT(slotStopRendering()));
             //connect(this, SIGNAL(signalRendererContinue()), task, SLOT(slotContinueRendering()), Qt::UniqueConnection);
             
             connect(task, SIGNAL(workFlowRequested()), &m_rendererThread, SLOT(start()));
             connect(&m_rendererThread, SIGNAL(started()), task, SLOT(slotContinueRendering()));
  
-            connect(task, SIGNAL(signalRenderingFinished(QString)), &m_rendererThread, SLOT(quit()));
-            // done another way ?!
-            connect(task, SIGNAL(signalRenderingFinished(QString)), task, SLOT(deleteLater()));
+            // The task ends with exactly one of finished, stopped, or aborted (failed).
+            for (const char *endSignal : { SIGNAL(signalRenderingFinished(QString)),
+                                           SIGNAL(signalRenderingStopped(QString)),
+                                           SIGNAL(signalRenderingAborted(QString)) }) {
+                connect(task, endSignal, &m_rendererThread, SLOT(quit()));
+                connect(task, endSignal, task, SLOT(deleteLater()));
+            }
              
             //connect(&m_rendererThread, &QThread::finished, task, &QObject::deleteLater);
             // let's start

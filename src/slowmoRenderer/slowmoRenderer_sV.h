@@ -58,6 +58,9 @@ public:
     /// \param message Will contain an error message if the function returned \c false
     bool isComplete(QString &message) const;
 
+    /// True if rendering failed (see the error printed to stderr)
+    bool failed() const { return m_failed; }
+
 
 private:
     Project_sV *m_project;
@@ -69,12 +72,14 @@ private:
     QString m_end;
 
     bool m_renderTargetSet;
+    bool m_failed = false;
 
 
 private slots:
     void slotProgressInfo(int progress);
     void slotTaskSize(QString desc, int size);
     void slotFinished(QString time);
+    void slotFailed(QString message);
     
     void slotNewFrameSourceTask(const QString taskDescription, int taskSize);
     void slotFrameSourceTasksFinished();

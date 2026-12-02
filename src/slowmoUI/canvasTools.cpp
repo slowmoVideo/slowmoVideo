@@ -67,12 +67,13 @@ QString CanvasTools::outputSpeedLabel(Node_sV &time, Project_sV *project)
 
     const qreal dy = t2-t1;
 
+    // Replay speed relative to the source (100 % = real time)
     qreal percent = 0;
     if (dy != 0) {
-        percent = dy/dx;
+        percent = 100*dy/dx;
     }
 
-    return QString(QObject::tr("%1 %")).arg(percent, 0, 'f');//, 1);
+    return QObject::tr("%1 %").arg(percent, 0, 'f', 1);
 
 
 }

@@ -22,7 +22,8 @@ class ImagesRenderTarget_sV : public AbstractRenderTarget_sV
 public:
     ImagesRenderTarget_sV(RenderTask_sV *parentRenderTask);
 
-    virtual void openRenderTarget() noexcept(false) {} ;
+    /// Throws an error if the target directory cannot be created or written to.
+    virtual void openRenderTarget() noexcept(false);
     virtual void closeRenderTarget() noexcept(false) {} ;
 
 
