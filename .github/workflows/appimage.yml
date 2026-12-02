@@ -31,14 +31,21 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           "$appimage" --tools
           "$appimage" ffmpeg -hide_banner -version
-          # Every bundled program must find all its libraries
+          # Every bundled program, library and plugin must find all its libraries on a minimal
+          # system that has only what linuxdeploy expects from the host (GL, X11, fontconfig,
+          # freetype). The runner itself has too much installed to notice a missing library.
           (cd dist && "$appimage" --appimage-extract > /dev/null)
           missing=0
-          for exe in dist/squashfs-root/usr/bin/*; do
-            if LD_LIBRARY_PATH=dist/squashfs-root/usr/lib ldd "$exe" 2>&1 | grep "not found"; then
-              echo "Missing libraries: $exe"; missing=1
-            fi
-          done
+          docker run --rm -v "$PWD/dist/squashfs-root:/app:ro" debian:13 bash -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+              libgl1 libegl1 libfontconfig1 libfreetype6 libx11-6 > /dev/null
+            missing=0
+            for f in /app/usr/bin/* /app/usr/lib/*.so* $(find /app/usr/plugins -name "*.so"); do
+              if LD_LIBRARY_PATH=/app/usr/lib ldd "$f" 2>&1 | grep "not found"; then
+                echo "Missing libraries: $f"; missing=1
+              fi
+            done
+            exit $missing' || missing=1
           rm -rf dist/squashfs-root
           exit $missing
 
