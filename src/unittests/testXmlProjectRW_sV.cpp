@@ -13,7 +13,7 @@ void TestXmlProjectRW_sV::cleanupTestCase()
 
 void TestXmlProjectRW_sV::init()
 {
-    m_project = new Project_sV(QDir::tempPath());
+    m_project = new Project_sV();
 
     m_project->nodes()->add(Node_sV(0,0));
     m_project->nodes()->add(Node_sV(1,1));

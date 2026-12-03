@@ -212,7 +212,7 @@ int render(const QStringList &arguments)
     }
 
     ProgressPrinter progress;
-    QTemporaryDir tempDir;   // project folder for --input, removed at the end
+    QTemporaryDir tempDir;   // project folder and cache for --input, removed at the end
     Project_sV *project = nullptr;
 
     if (!positional.isEmpty()) {
@@ -232,7 +232,10 @@ int render(const QStringList &arguments)
         if (!QFileInfo(input).isFile()) {
             throw Error_sV(QObject::tr("The input video %1 does not exist.").arg(input));
         }
-        project = new Project_sV(tempDir.path());
+        project = new Project_sV();
+        // Its cache is in the temporary folder as well, so it does not stay in the cache root.
+        project->setProjectFilename(QDir(tempDir.path()).absoluteFilePath("input.sVproj"));
+        project->setCacheNextToProject(true);
         project->loadFrameSource(new VideoFrameSource_sV(project, input));
         // As for new projects in the GUI: the source frame rate, 30 fps for high-frame-rate footage
         const Fps_sV *sourceFps = project->frameSource()->fps();

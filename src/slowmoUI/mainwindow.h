@@ -109,6 +109,8 @@ private:
     
 	void loadProject(QString path);
     void loadProject(Project_sV *project);
+    /// Offers once per project to delete the cache folders of slowmoVideo ≤ 0.6 (spec 005)
+    void askAboutOldCache();
     void resetDialogs();
     void updateWindowTitle();
 	bool okToContinue();

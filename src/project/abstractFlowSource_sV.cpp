@@ -58,6 +58,7 @@ void AbstractFlowSource_sV::slotUpdateProjectDir()
 
 void AbstractFlowSource_sV::createDirectories()
 {
-    m_dirFlowSmall = project()->getDirectory("cache/oFlowSmall");
-    m_dirFlowOrig = project()->getDirectory("cache/oFlowOrig");
+    // Not created here; buildFlow() creates them when it writes a flow file.
+    m_dirFlowSmall = project()->projectCacheDir("flow/small");
+    m_dirFlowOrig = project()->projectCacheDir("flow/orig");
 }

@@ -52,12 +52,12 @@ public:
 
     /** \return The absolute path of the input video file. */
     const QString videoFile() const;
+    QString fingerprint() const override { return m_fingerprint; }
 
     void loadOrigFrames();
     
 public slots:
     void slotAbortInitialization();
-    void slotUpdateProjectDir();
 
 private:
     static const QRegularExpression regexFrameNumber;
@@ -66,6 +66,7 @@ private:
     QFile m_inFile;
     QDir m_dirFramesSmall;
     QDir m_dirFramesOrig;
+    QString m_fingerprint;
     QSettings m_settings;
     AvconvInfo m_avconvInfo;
 
@@ -78,7 +79,6 @@ private:
     bool m_initialized;
     int64_t cur_frame;
 
-    void createDirectories();
     /**
       Extracts the frames from the video file into single images
       */

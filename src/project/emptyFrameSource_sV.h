@@ -35,7 +35,6 @@ public:
     
 public slots:
     void slotAbortInitialization() {}
-    void slotUpdateProjectDir() {}
 
 private:
     Fps_sV m_fps;

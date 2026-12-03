@@ -29,7 +29,7 @@ exportVideoRenderTarget::exportVideoRenderTarget(RenderTask_sV *parentRenderTask
 
 exportVideoRenderTarget::~exportVideoRenderTarget()
 {
-    qDebug() << "Closing exporter. Not deleting temporary files under " << m_targetDir.absolutePath() << ".";
+    qDebug() << "Closing exporter.";
 }
 
 void exportVideoRenderTarget::openRenderTarget() noexcept(false)
@@ -112,6 +112,13 @@ void exportVideoRenderTarget::closeRenderTarget() noexcept(false)
 	if (result != 0) {
 		throw Error_sV(error.isEmpty() ? QObject::tr("Encoding the video failed.") : error);
 	}
+
+    // The frames are in the project cache only for encoding; remove them (spec 005)
+    const QStringList frames = m_targetDir.entryList(QStringList() << m_filenamePattern.arg("*"), QDir::Files);
+    for (const QString &file : frames) {
+        m_targetDir.remove(file);
+    }
+    QDir().rmdir(m_targetDir.absolutePath()); // only if empty
 }
 
   

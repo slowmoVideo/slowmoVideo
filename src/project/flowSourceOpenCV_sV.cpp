@@ -75,6 +75,7 @@ FlowField_sV* FlowSourceOpenCV_sV::buildFlow(uint leftFrame, uint rightFrame, Fr
         cv::Mat flow;
         cv::Ptr<cv::DISOpticalFlow> dis = cv::DISOpticalFlow::create(cv::DISOpticalFlow::PRESET_MEDIUM);
         dis->calc(prevgray, gray, flow);
+        QDir().mkpath(QFileInfo(flowFileName).absolutePath());
         saveFlow(flow, flowFileName.toStdString());
 
         qDebug() << "Optical flow built for " << flowFileName << " in " << time.elapsed() << " ms.";

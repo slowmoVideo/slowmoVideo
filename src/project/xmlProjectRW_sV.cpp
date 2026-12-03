@@ -46,6 +46,14 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     info.appendChild(appName);
     info.appendChild(version);
 
+    // Cache (spec 005). Before preferences and resources, so that the ID is known when
+    // the frame source is loaded.
+    QDomElement cache = doc.createElement("cache");
+    root.appendChild(cache);
+    cache.setAttribute("projectId", project->projectId());
+    cache.setAttribute("nextToProject", project->cacheNextToProject() ? 1 : 0);
+    cache.setAttribute("oldCacheHandled", project->oldCacheHandled() ? 1 : 0);
+
 
     ProjectPreferences_sV *pr = project->preferences();
     // Project Preferences
@@ -124,9 +132,6 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     // Project Resources
     QDomElement resources = doc.createElement("resources");
     root.appendChild(resources);
-    QDomElement projectDir = doc.createElement("projectDir");
-    projectDir.appendChild(doc.createTextNode(project->getDirectory(".", false).absolutePath()));
-    resources.appendChild(projectDir);
     resources.appendChild(frameSource(&doc, project->frameSource()));
 
 
@@ -373,9 +378,10 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
 
                 int version_major = 0, version_minor = 0, version_micro = 0;
 
+                // A project file without ID (older versions) keeps the new ID of the project;
+                // it is written with the next save.
                 Project_sV *project = new Project_sV();
                 project->setProjectFilename(filename);
-                project->setProjectDir(QFileInfo(filename).absolutePath());
                 ProjectPreferences_sV *pr = project->preferences();
 
                 while (xml.readNextStartElement()) {
@@ -392,6 +398,11 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 xml.skipCurrentElement();
                             }
                         }
+                    } else if (xml.name() == "cache") {
+                        project->setProjectId(xml.attributes().value("projectId").toString());
+                        project->setCacheNextToProject(xml.attributes().value("nextToProject").toString() == "1", false);
+                        project->setOldCacheHandled(xml.attributes().value("oldCacheHandled").toString() == "1");
+                        xml.skipCurrentElement();
                     } else if (xml.name() == "resources") {
                         while (xml.readNextStartElement()) {
                             if (projVersionMajor < 2 && xml.name() == "inputFile") {
@@ -607,6 +618,7 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
 
 
                 file.close();
+                project->locateProjectCache();
 
 
                 // Handle new project versions

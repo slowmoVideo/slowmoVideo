@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "imagesFrameSource_sV.h"
 #include "project_sV.h"
+#include "cacheLocation_sV.h"
 
 #include <QtCore/QFileInfo>
 #include <QtCore/QDebug>
@@ -44,7 +45,9 @@ ImagesFrameSource_sV::ImagesFrameSource_sV(Project_sV *project, QStringList imag
         m_sizeSmall = m_sizeSmall/2;
     }
 
-    createDirectories();
+    // Resized images depend only on the input images: source tier of the cache
+    m_fingerprint = CacheLocation_sV::sourceFingerprint(m_imagesList);
+    m_dirImagesSmall = CacheLocation_sV::sourceDir(m_fingerprint, "frames/small");
 }
 
 QString ImagesFrameSource_sV::validateImages(const QStringList images)
@@ -66,17 +69,6 @@ const QStringList ImagesFrameSource_sV::inputFiles() const
     return m_imagesList;
 }
 
-void ImagesFrameSource_sV::slotUpdateProjectDir()
-{
-    //TODO: really needed ?
-    //m_dirImagesSmall.rmdir(".");
-    createDirectories();
-}
-
-void ImagesFrameSource_sV::createDirectories()
-{
-    m_dirImagesSmall = m_project->getDirectory("frames/imagesSmall");
-}
 
 void ImagesFrameSource_sV::initialize()
 {
@@ -92,6 +84,7 @@ bool ImagesFrameSource_sV::initialized() const
 void ImagesFrameSource_sV::slotContinueInitialization()
 {
     emit signalNextTask(tr("Creating preview images from the input images"), m_imagesList.size());
+    m_dirImagesSmall.mkpath(".");
     for (; m_nextFrame < m_imagesList.size(); m_nextFrame++) {
 
         QString outputFile(framePath(m_nextFrame, FrameSize_Small));

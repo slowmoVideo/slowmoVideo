@@ -62,7 +62,7 @@ NewProjectDialog::~NewProjectDialog()
 
 Project_sV* NewProjectDialog::buildProject() noexcept(false)
 {
-    Project_sV *project = new Project_sV(ui->projectDir->text());
+    Project_sV *project = new Project_sV();
     AbstractFrameSource_sV *frameSource = NULL;
     if (ui->radioVideo->isChecked()) {
         frameSource = new VideoFrameSource_sV(project, ui->inputVideo->text());

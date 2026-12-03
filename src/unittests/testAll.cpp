@@ -9,6 +9,7 @@
 #include "testNodeList_sV.h"
 #include "testVideoInfo_sV.h"
 #include "testAvconvInfo_sV.h"
+#include "testCacheLocation_sV.h"
 
 #include <QtTest/QtTest>
 #include <QCoreApplication>
@@ -50,6 +51,9 @@ int main(int argc, char *argv[])
 
     TestAvconvInfo_sV avconvInfo;
     status |= QTest::qExec(&avconvInfo);
+
+    TestCacheLocation_sV cacheLocation;
+    status |= QTest::qExec(&cacheLocation);
 
     return status;
 }

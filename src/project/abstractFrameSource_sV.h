@@ -53,6 +53,12 @@ public:
     virtual const Fps_sV* fps() const = 0;
     double maxTime() const noexcept(false);
 
+    /**
+      Fingerprint of the source files (CacheLocation_sV::sourceFingerprint()); names the source
+      tier of the cache, which projects on the same source share. Empty if there is no source.
+      */
+    virtual QString fingerprint() const { return QString(); }
+
     /*
      * add a qcache here for perf loading
      */
@@ -102,13 +108,7 @@ public slots:
       Should abort the initialization of the frame source since this might take a long time
       (e.g. extracting large frames from a long video, or re-sizing lots of frames).
       */
-    /**
-      \fn slotUpdateProjectDir()
-      Informs the frame source that the project directory has changed. If the frame source created sub-directories
-      in the old project directories, it can e.g. delete them and create them at the new place.
-      */
     virtual void slotAbortInitialization() = 0;
-    virtual void slotUpdateProjectDir() = 0;
 
 protected:
     const Project_sV *m_project;

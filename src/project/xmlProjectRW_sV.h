@@ -22,7 +22,9 @@ class AbstractFrameSource_sV;
 
 // Remember to change the slowmoVideo version as well
 #define SLOWMOPROJECT_VERSION_MAJOR 2
-#define SLOWMOPROJECT_VERSION_MINOR 7
+#define SLOWMOPROJECT_VERSION_MINOR 8
+// 2.8: <cache> (project ID, cache next to project, old cache answered; spec 005),
+//      snapToFrames and imagesSkipExisting (spec 003)
 
 /**
   \brief Reads and writes project files in XML format

@@ -7,11 +7,11 @@
     <x>0</x>
     <y>0</y>
     <width>588</width>
-    <height>62</height>
+    <height>150</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Dialog</string>
+   <string>Project settings</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
@@ -27,6 +27,23 @@
       <widget class="QLineEdit" name="canvas_xAxisFPS"/>
      </item>
     </layout>
+   </item>
+   <item>
+    <widget class="QCheckBox" name="cacheNextToProject">
+     <property name="text">
+      <string>Keep the cache next to the project file (for moving projects between machines)</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="cacheLocation">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="textInteractionFlags">
+      <set>Qt::TextSelectableByMouse</set>
+     </property>
+    </widget>
    </item>
    <item>
     <widget class="QDialogButtonBox" name="buttonBox">

@@ -14,6 +14,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QDockWidget>
 #include <QDebug>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QStatusBar>
 
 #include <QDir>
@@ -48,6 +49,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/xmlProjectRW_sV.h"
 #include "project/abstractFrameSource_sV.h"
 #include "project/projectPreferences_sV.h"
+#include "project/cacheLocation_sV.h"
 
 // for editing optical flow
 #include "flowEdit/flowEditWindow.h"
@@ -454,6 +456,8 @@ void MainWindow::loadProject(QString path)
         }
         m_projectPath = path;
         loadProject(project);
+        // After the main window is shown (a project given on the command line is loaded before)
+        QTimer::singleShot(0, this, &MainWindow::askAboutOldCache);
     } catch (FrameSourceError &err) {
         QMessageBox(QMessageBox::Warning, tr("Frame source error"), err.message()).exec();
     } catch (Error_sV &err) {
@@ -461,6 +465,45 @@ void MainWindow::loadProject(QString path)
     }
 }
 
+
+void MainWindow::askAboutOldCache()
+{
+    if (m_project == nullptr || m_project->oldCacheHandled()) {
+        return;
+    }
+    const QStringList folders = m_project->oldCacheFolders();
+    if (folders.isEmpty()) {
+        return;
+    }
+    qint64 bytes = 0;
+    QStringList names;
+    for (const QString &folder : folders) {
+        bytes += CacheLocation_sV::diskUsage(folder);
+        names << QDir::toNativeSeparators(folder);
+    }
+    QMessageBox box(QMessageBox::Question, tr("Old cache folders"),
+                    tr("The project folder contains folders from an older version of slowmoVideo. "
+                       "They are no longer used; frames and flow are now kept in %1.\n\n%2\n\n"
+                       "They use %3. Delete them?")
+                    .arg(QDir::toNativeSeparators(CacheLocation_sV::root()), names.join("\n"),
+                         QLocale().formattedDataSize(bytes)),
+                    QMessageBox::NoButton, this);
+    QPushButton *deleteButton = box.addButton(tr("Delete"), QMessageBox::DestructiveRole);
+    QPushButton *keepButton = box.addButton(tr("Keep"), QMessageBox::RejectRole);
+    box.setDefaultButton(keepButton);
+    box.setEscapeButton(keepButton);
+    box.exec();
+    if (box.clickedButton() == deleteButton && !m_project->deleteOldCacheFolders()) {
+        QMessageBox(QMessageBox::Warning, tr("Old cache folders"),
+                    tr("Some of the old cache folders could not be deleted.")).exec();
+    }
+    m_project->setOldCacheHandled(true);
+    // The answer is stored in the project file. The project has just been opened and has
+    // no other changes, so it is saved right away.
+    if (!isWindowModified()) {
+        slotSaveProject();
+    }
+}
 
 void MainWindow::slotSaveProject(QString filename)
 {
@@ -473,11 +516,20 @@ void MainWindow::slotSaveProject(QString filename)
     } else {
         qDebug() << "Saving project as " << filename;
         try {
+            // Save As: the copy gets a new ID and a copy of the project cache, so that
+            // editing flow in one of them does not change the other (spec 005).
+            const bool saveAs = !m_project->projectFilename().isEmpty()
+                    && QFileInfo(filename).absoluteFilePath() != QFileInfo(m_project->projectFilename()).absoluteFilePath();
+            if (saveAs && !m_project->becomeCopy(filename)) {
+                QMessageBox(QMessageBox::Warning, tr("Save As"),
+                            tr("The cache of the project could not be copied completely to %1. "
+                               "Missing frames and flow will be computed again.")
+                            .arg(m_project->projectCacheDir().absolutePath())).exec();
+            }
             XmlProjectRW_sV writer;
             writer.saveProject(m_project, filename);
             statusBar()->showMessage(QString(tr("Saved project as: %1")).arg(filename));
             // Save As: the open project is now the new file (#135); later saves go there.
-            // Frames and cache stay in the project directory (spec 005 changes the storage).
             if (QFileInfo(filename).absoluteFilePath() != QFileInfo(m_projectPath).absoluteFilePath()) {
                 m_projectPath = QFileInfo(filename).absoluteFilePath();
                 m_settings.setValue("directories/lastOpenedProject", m_projectPath);
@@ -604,8 +656,11 @@ void MainWindow::slotShowPreferencesDialog()
 
 void MainWindow::slotShowProjectPreferencesDialog()
 {
-    ProjectPreferencesDialog ppd(m_project->preferences(), this);
-    ppd.exec();
+    ProjectPreferencesDialog ppd(m_project, this);
+    if (ppd.exec() == QDialog::Accepted && ppd.cacheLocationChanged()) {
+        // The cache has moved; the project file must say where it is now.
+        setWindowModified(true);
+    }
 }
 
 void MainWindow::slotShowFlowExaminerDialog()
@@ -728,7 +783,7 @@ void MainWindow::slotShowFlowEditWindow()
     FlowEditWindow *window = new FlowEditWindow();
     window->setAttribute(Qt::WA_DeleteOnClose);
     if (m_project != nullptr) {
-        window->setOpenDirectory(m_project->getDirectory("cache", false).absolutePath());
+        window->setOpenDirectory(m_project->projectCacheDir("flow").absolutePath());
     }
     window->show();
 }

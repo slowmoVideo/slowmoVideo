@@ -234,13 +234,9 @@ QSize RenderTask_sV::resolution()
  * return a suitable dir for rendered frame
  */
 QDir RenderTask_sV::getRenderDirectory() {
-	//bug using : return m_project->getDirectory("cache/rendered");
-	QDir dir(m_project->getProjectDir().absolutePath() + "/" + "rendered");
-	if (!dir.exists()) {
-		dir.mkpath(".");
-	}
-	return dir;
-
+    // Project tier of the cache, so that projects in one folder do not share it (#189).
+    // Created by the render target when it starts.
+    return m_project->projectCacheDir("render");
 }
 
 #pragma mark - 

@@ -159,11 +159,13 @@ void TestProject_sV::slotTestSnapshotIsDeepCopy()
 }
 
 namespace {
-/// Project with nodes from 1 s to 5 s and an output tag at 2.5 s, in a temporary folder
-/// (the video render target creates a folder in the project folder)
+/// Project with nodes from 1 s to 5 s and an output tag at 2.5 s, saved in a temporary folder
+/// with its cache next to it (the video render target creates a folder in the cache)
 Project_sV *renderProject(const QTemporaryDir &dir)
 {
-    Project_sV *project = new Project_sV(dir.path());
+    Project_sV *project = new Project_sV();
+    project->setProjectFilename(dir.filePath("render.sVproj"));
+    project->setCacheNextToProject(true);
     project->nodes()->add(Node_sV(1, 42));
     project->nodes()->add(Node_sV(5, 21));
     project->tags()->append(Tag_sV(4.5, "sourceLabel", TagAxis_Source));

@@ -66,6 +66,15 @@ Optical flow (spec 006, Step 0):
 * Changed: OpenCV's contrib module `optflow` is no longer needed to build
 * Changed: Flow cached by earlier versions is not reused (new file names); it is computed again with DIS
 
+Project ID and cache location (spec 005, batch 5a):
+
+* Changed: Frames, flow and motion blur frames are no longer stored in `frames/`, `cache/` and `rendered/` next to the project file, but in `~/.cache/slowmoVideo`. Each project has an ID, so two projects in one folder never use each other's data (#189), and projects on the same video share its extracted frames. Moving a project file keeps its cache
+* Added: Project settings → "Keep the cache next to the project file" puts the project's flow and motion blur frames in `<project name>.sVcache/`, for moving projects between machines; the existing cache is moved
+* Changed: Save As gives the copy its own ID and a copy of the cache, so editing flow in the copy does not change the original
+* Added: When a project folder still has `frames/`, `cache/` or `rendered/` from an older version, slowmoVideo says so once, shows their size and offers to delete them. Old caches are not reused
+* Changed: Frames written for encoding a video are deleted after the video is encoded
+* Changed: Project files are version 2.8
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

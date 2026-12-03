@@ -23,6 +23,9 @@ the Free Software Foundation, either version 3 of the License, or
 #include "../lib/interpolate_sV.h"
 #include "flowRW_sV.h"
 #include "flowField_sV.h"
+#include "cacheLocation_sV.h"
+#include "videoFrameSource_sV.h"
+#include "imagesFrameSource_sV.h"
 
 #if 1
 #include "work_flow.h"
@@ -35,7 +38,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QSettings>
 #include <QThread>
 
-#include <QTemporaryDir>
+#include <QFileInfo>
+#include <QUuid>
 
 //#define DEBUG_P
 #ifdef DEBUG_P
@@ -47,39 +51,14 @@ the Free Software Foundation, either version 3 of the License, or
 
 Project_sV::Project_sV()
 {
-
-//TODO: scoping problem
-    m_projDir = getDirectoryName();
-
     init();
-
-    int tid;
-    for(tid=0;tid<4;tid++) {
-      worker[tid]=0;
-      thread[tid]=0;
-    }
-}
-
-Project_sV::Project_sV(QString projectDir) : m_projDir(projectDir)
-{
-    init();
-}
-
-QDir Project_sV::getDirectoryName()
-{
-    QDir dirName;
-
-    QTemporaryDir tempDir; // use default
-    if (tempDir.isValid())
-        dirName = QDir(tempDir.path());
-    else
-        dirName = QDir::temp();
-
-    return dirName;
 }
 
 void Project_sV::init()
 {
+    m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_cacheNextToProject = false;
+    m_oldCacheHandled = false;
     m_preferences = new ProjectPreferences_sV();
     m_frameSource = new EmptyFrameSource_sV(this);
     m_flowSource = 0;
@@ -174,30 +153,141 @@ void Project_sV::reloadFlowSource()
     m_flowSource = new FlowSourceOpenCV_sV(this);
 }
 
-void Project_sV::setupProjectDir()
+void Project_sV::updateCacheDirs()
 {
-    //qDebug() << "Project directory: " << m_projDir.absolutePath();
-
-    m_frameSource->slotUpdateProjectDir();
     m_flowSource->slotUpdateProjectDir();
     m_motionBlur->slotUpdateProjectDir();
 }
 
-void Project_sV::setProjectDir(QString projectDir)
-{
-    m_projDir = projectDir;
-    // Create directory if necessary
-    qDebug() << "Project directory: " << m_projDir.absolutePath();
-    if (!m_projDir.exists()) {
-        m_projDir.mkpath(".");
-    }
-
-    setupProjectDir();
-}
-
 void Project_sV::setProjectFilename(QString filename)
 {
-    m_projectFilename = filename;
+    m_projectFilename = filename.isEmpty() ? filename : QFileInfo(filename).absoluteFilePath();
+    if (m_cacheNextToProject) {
+        updateCacheDirs();
+    }
+}
+
+void Project_sV::setProjectId(const QString &id)
+{
+    if (id.isEmpty() || id == m_projectId) {
+        return;
+    }
+    m_projectId = id;
+    updateCacheDirs();
+}
+
+bool Project_sV::setCacheNextToProject(bool nextToProject, bool moveCache)
+{
+    if (nextToProject == m_cacheNextToProject) {
+        return true;
+    }
+    const QDir oldDir = projectCacheDir();
+    m_cacheNextToProject = nextToProject;
+    const QDir newDir = projectCacheDir();
+    bool ok = true;
+    if (moveCache && oldDir.exists() && oldDir.absolutePath() != newDir.absolutePath()) {
+        ok = CacheLocation_sV::moveRecursively(oldDir.absolutePath(), newDir.absolutePath());
+        if (!ok) {
+            qWarning() << "Could not move the project cache from" << oldDir.absolutePath()
+                       << "to" << newDir.absolutePath();
+        }
+    }
+    updateCacheDirs();
+    return ok;
+}
+
+void Project_sV::locateProjectCache()
+{
+    const QDir configured = projectCacheDir();
+    const QDir other = CacheLocation_sV::projectDir(m_projectId, m_projectFilename, !m_cacheNextToProject);
+    if (!configured.exists() && other.exists() && configured.absolutePath() != other.absolutePath()) {
+        qDebug() << "Project cache found at" << other.absolutePath() << "instead of" << configured.absolutePath();
+        m_cacheNextToProject = !m_cacheNextToProject;
+        updateCacheDirs();
+    }
+}
+
+QDir Project_sV::projectCacheDir(const QString &subdir) const
+{
+    return CacheLocation_sV::projectDir(m_projectId, m_projectFilename, m_cacheNextToProject, subdir);
+}
+
+QDir Project_sV::sourceCacheDir(const QString &subdir) const
+{
+    return CacheLocation_sV::sourceDir(m_frameSource->fingerprint(), subdir);
+}
+
+bool Project_sV::becomeCopy(const QString &newFilename)
+{
+    const QDir oldDir = projectCacheDir();
+    m_projectFilename = QFileInfo(newFilename).absoluteFilePath();
+    m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QDir newDir = projectCacheDir();
+    bool ok = true;
+    if (oldDir.exists()) {
+        ok = CacheLocation_sV::copyRecursively(oldDir.absolutePath(), newDir.absolutePath());
+        if (!ok) {
+            qWarning() << "Could not copy the project cache from" << oldDir.absolutePath()
+                       << "to" << newDir.absolutePath();
+        }
+    }
+    updateCacheDirs();
+    return ok;
+}
+
+namespace {
+/// True if \c path is \c folder or inside it
+bool isInside(const QString &path, const QString &folder)
+{
+    if (path.isEmpty()) {
+        return false;
+    }
+    const QString p = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    return p == folder || p.startsWith(folder + "/");
+}
+}
+
+QStringList Project_sV::oldCacheFolders() const
+{
+    QStringList folders;
+    if (m_projectFilename.isEmpty()) {
+        return folders;
+    }
+    const QDir projectFolder = QFileInfo(m_projectFilename).absoluteDir();
+
+    // Files the user cares about; a folder holding one of them is not an old cache
+    QStringList keep;
+    if (const VideoFrameSource_sV *video = dynamic_cast<const VideoFrameSource_sV*>(m_frameSource)) {
+        keep << video->videoFile();
+    } else if (const ImagesFrameSource_sV *images = dynamic_cast<const ImagesFrameSource_sV*>(m_frameSource)) {
+        keep << images->inputFiles();
+    }
+    keep << m_preferences->videoFilename() << m_preferences->imagesOutputDir();
+    keep << projectCacheDir().absolutePath();
+
+    for (const QString &name : CacheLocation_sV::oldCacheFolderNames()) {
+        const QString folder = QDir::cleanPath(projectFolder.absoluteFilePath(name));
+        if (!QFileInfo(folder).isDir() || QFileInfo(folder).isSymLink()) {
+            continue;
+        }
+        bool used = false;
+        for (const QString &file : keep) {
+            used |= isInside(file, folder);
+        }
+        if (!used) {
+            folders << folder;
+        }
+    }
+    return folders;
+}
+
+bool Project_sV::deleteOldCacheFolders()
+{
+    bool ok = true;
+    for (const QString &folder : oldCacheFolders()) {
+        ok &= QDir(folder).removeRecursively();
+    }
+    return ok;
 }
 
 QString Project_sV::projectFilename() const {
@@ -231,15 +321,6 @@ void Project_sV::replaceRenderTask(RenderTask_sV *task)
     m_renderTask = task;
 }
 
-
-const QDir Project_sV::getDirectory(const QString &name, bool createIfNotExists) const
-{
-    QDir dir(m_projDir.absolutePath() + "/" + name);
-    if (createIfNotExists && !dir.exists()) {
-        dir.mkpath(".");
-    }
-    return dir;
-}
 
 QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
 {

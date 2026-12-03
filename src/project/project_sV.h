@@ -48,25 +48,64 @@ class Project_sV : public QObject
     Q_OBJECT
 
 public:
-    /** Creates an empty project. A video file can be loaded with loadFile(QString, QString). */
-    Project_sV();
     /**
-      Creates a new project.
-      \param filename Input video file
-      \param projectDir Project directory; All cached files will be put in there.
+      Creates an empty project with a new project ID. A frame source can be loaded with
+      loadFrameSource(). Cached data goes to the cache location (see CacheLocation_sV).
       */
-    Project_sV(QString projectDir);
+    Project_sV();
     ~Project_sV();
 
     ProjectPreferences_sV* preferences() { return m_preferences; }
 
-    void setProjectDir(QString projectDir);
-    void setupProjectDir(); // TODO:
-    QDir getProjectDir() { return m_projDir; };
     /** The project filename should be set when saving or loading the project. */
     void setProjectFilename(QString filename);
     /** \return The filename this project was last saved as. */
     QString projectFilename() const;
+
+    /// UUID of the project; the key of its cache (spec 005, #189). Created with the project.
+    QString projectId() const { return m_projectId; }
+    /// Used when loading a project file that has an ID.
+    void setProjectId(const QString &id);
+
+    /// Keep the project cache next to the project file (<name>.sVcache) instead of the cache root
+    bool cacheNextToProject() const { return m_cacheNextToProject; }
+    /**
+      Changes where the project cache is kept and moves an existing cache there
+      (unless \c moveCache is false, as when loading a project file).
+      \return false if the cache could not be moved
+      */
+    bool setCacheNextToProject(bool nextToProject, bool moveCache = true);
+    /**
+      After loading: if the cache is not where the option says, but at the other place (the option
+      was changed and the project not saved), the option follows the cache.
+      */
+    void locateProjectCache();
+
+    /**
+      Project tier of the cache (flow, motion blur frames, temporary render frames).
+      The directory is not created.
+      */
+    QDir projectCacheDir(const QString &subdir = QString()) const;
+    /// Source tier of the cache for the current frame source; not created.
+    QDir sourceCacheDir(const QString &subdir = QString()) const;
+
+    /**
+      Save As: the project becomes a copy with a new ID and the file name \c newFilename.
+      Its project cache is a copy of the old one, so the two projects never share edited data.
+      \return false if copying the cache failed
+      */
+    bool becomeCopy(const QString &newFilename);
+
+    /**
+      Folders of slowmoVideo ≤ 0.6 (frames, cache, rendered) in the project folder.
+      Folders containing the input files or the render output are not listed.
+      */
+    QStringList oldCacheFolders() const;
+    /// Deletes the folders from oldCacheFolders(). \return false if one could not be deleted
+    bool deleteOldCacheFolders();
+    /// The user answered the question about old cache folders (stored in the project file)
+    bool oldCacheHandled() const { return m_oldCacheHandled; }
+    void setOldCacheHandled(bool handled) { m_oldCacheHandled = handled; }
 
     /** \param frameSource will be managed (deleted) by the project. If \c NULL, an empty frame source will be used. */
     void loadFrameSource(AbstractFrameSource_sV *frameSource);
@@ -123,8 +162,6 @@ public:
     qreal toOutTime(QString timeExpression, const Fps_sV& fps) const noexcept(false);
 
 
-    const QDir getDirectory(const QString &name, bool createIfNotExists = true) const;
-
     QImage render(qreal outTime, RenderPreferences_sV prefs);
 
     FlowField_sV* requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false);
@@ -146,14 +183,18 @@ signals:
 public:
     /// Reload the flow source in case the user changed the default (preferred) method.
     void reloadFlowSource();
+    /// Tells flow source and motion blur that the project cache moved.
+    void updateCacheDirs();
 
     // prebuilt the need optical flow files
     void buildCacheFlowSource();
 
 
 private:
-    QDir m_projDir;
     QString m_projectFilename;
+    QString m_projectId;
+    bool m_cacheNextToProject;
+    bool m_oldCacheHandled;
 
     ProjectPreferences_sV *m_preferences;
 
@@ -170,7 +211,6 @@ private:
 
     qreal sourceTimeToFrame(qreal time) const;
 
-    QDir getDirectoryName();
     void init();
 
     /**

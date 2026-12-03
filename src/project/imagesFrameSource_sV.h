@@ -40,16 +40,17 @@ public:
     const QString framePath(const uint frame, const FrameSize frameSize) const;
 
     const QStringList inputFiles() const;
+    QString fingerprint() const override { return m_fingerprint; }
 
     void loadOrigFrames() { }; // TODO
     
 public slots:
     void slotAbortInitialization();
-    void slotUpdateProjectDir();
 
 private:
     QStringList m_imagesList;
     QDir m_dirImagesSmall;
+    QString m_fingerprint;
     QSize m_sizeSmall;
 
     Fps_sV m_fps;
@@ -58,7 +59,6 @@ private:
     bool m_stopInitialization;
     int m_nextFrame;
 
-    void createDirectories();
 
 
 private slots:

@@ -205,6 +205,7 @@ QImage MotionBlur_sV::convolutionBlur(float startFrame, float endFrame, float re
                                               inc);
         if (replaySpeed < 2) {
             qDebug() << "Caching convolved image: " << name;
+            QDir().mkpath(QFileInfo(name).absolutePath());
             images.last().save(name);
         }
 
@@ -254,6 +255,7 @@ QString MotionBlur_sV::cachedFramePath(float framePos, const RenderPreferences_s
         if (!QFileInfo(name).exists()) {
             qDebug() << name << " does not exist yet. Interpolating and saving to cache.";
             QImage frm = Interpolator_sV::interpolate(m_project, framePos, prefs);
+            QDir().mkpath(QFileInfo(name).absolutePath());
             frm.save(name);
         }
     }
@@ -271,8 +273,9 @@ void MotionBlur_sV::slotUpdateProjectDir()
 
 void MotionBlur_sV::createDirectories()
 {
-    m_dirCacheSmall = m_project->getDirectory("cache/motionBlurSmall");
-    m_dirCacheOrig = m_project->getDirectory("cache/motionBlurOrig");
+    // Not created here; created when a frame is written.
+    m_dirCacheSmall = m_project->projectCacheDir("motionBlur/small");
+    m_dirCacheOrig = m_project->projectCacheDir("motionBlur/orig");
 }
 
 void MotionBlur_sV::setSlowmoSamples(int slowmoSamples)

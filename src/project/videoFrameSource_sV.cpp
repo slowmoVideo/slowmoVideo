@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "videoFrameSource_sV.h"
 #include "project_sV.h"
+#include "cacheLocation_sV.h"
 
 #include <QtCore/QProcess>
 #include <QtCore/QTimer>
@@ -46,7 +47,10 @@ VideoFrameSource_sV::VideoFrameSource_sV(const Project_sV *project, const QStrin
 
 
 
-    createDirectories();
+    // Frames depend only on the video: source tier of the cache, shared by projects on it
+    m_fingerprint = CacheLocation_sV::sourceFingerprint(QStringList() << QFileInfo(filename).absoluteFilePath());
+    m_dirFramesSmall = CacheLocation_sV::sourceDir(m_fingerprint, "frames/small");
+    m_dirFramesOrig = CacheLocation_sV::sourceDir(m_fingerprint, "frames/orig");
     locateFFmpeg();
 
     m_ffmpeg = new QProcess(this);
@@ -62,20 +66,6 @@ VideoFrameSource_sV::~VideoFrameSource_sV()
 }
 
 
-void VideoFrameSource_sV::slotUpdateProjectDir()
-{
-    //TODO: is it really needed ?
-    // Delete old directories if they are empty
-    //m_dirFramesSmall.rmdir(".");
-    //m_dirFramesOrig.rmdir(".");
-    createDirectories();
-}
-
-void VideoFrameSource_sV::createDirectories()
-{
-    m_dirFramesSmall = project()->getDirectory("frames/small");
-    m_dirFramesOrig = project()->getDirectory("frames/orig");
-}
 
 void VideoFrameSource_sV::initialize()
 {
@@ -142,6 +132,8 @@ const QString VideoFrameSource_sV::framePath(const uint frame, const FrameSize f
 
 void VideoFrameSource_sV::extractFramesFor(const FrameSize frameSize, QProcess *process)
 {
+    (frameSize == FrameSize_Small ? m_dirFramesSmall : m_dirFramesOrig).mkpath(".");
+
     QStringList args;
     args << "-i" << m_inFile.fileName();
     args << "-f" << "image2";
