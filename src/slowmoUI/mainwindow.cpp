@@ -15,6 +15,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QDebug>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QProgressBar>
 #include <QStatusBar>
 
 #include <QDir>
@@ -50,6 +51,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/abstractFrameSource_sV.h"
 #include "project/projectPreferences_sV.h"
 #include "project/cacheLocation_sV.h"
+#include "project/videoFrameSource_sV.h"
 
 // for editing optical flow
 #include "flowEdit/flowEditWindow.h"
@@ -62,7 +64,7 @@ extern QPointer<LogBrowserDialog> logBrowser;
 MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     QMainWindow(parent),
     ui(new Ui::MainWindow),
-    m_progressDialog(nullptr),
+    m_previewProgress(nullptr),
     m_renderProgressDialog(nullptr),
     m_flowExaminer(nullptr),
     m_cs(this)
@@ -76,6 +78,14 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     
     createActions();
     createDockWindows();
+
+    m_previewProgress = new QProgressBar(this);
+    m_previewProgress->setMaximumWidth(200);
+    m_previewProgress->setFormat(tr("Preview %p %"));
+    m_previewProgress->setToolTip(tr("The preview video for the monitors is being prepared. "
+                                     "The project can be used meanwhile."));
+    m_previewProgress->hide();
+    statusBar()->addPermanentWidget(m_previewProgress);
 
     // The title marker (*) follows the undo history: undoing back to the saved state clears it.
     connect(&m_undoGroup, &QUndoGroup::cleanChanged, this, [this](bool clean) {
@@ -133,7 +143,6 @@ MainWindow::~MainWindow()
     m_rendererThread.quit();
     m_rendererThread.wait();
 
-    delete m_progressDialog;
     delete m_renderProgressDialog;
     delete m_flowExaminer;
 
@@ -390,6 +399,7 @@ void MainWindow::slotNewProject()
             m_projectPath = npd.projectFilename();
 
             loadProject(project);
+            QTimer::singleShot(0, this, &MainWindow::notifyVariableFrameRate);
 
             m_wCanvas->showHelp(true);
 
@@ -427,6 +437,7 @@ void MainWindow::loadProject(Project_sV *project)
 
     connect(m_project->frameSource(), SIGNAL(signalNextTask(QString,int)), this, SLOT(slotNewFrameSourceTask(QString,int)));
     connect(m_project->frameSource(), SIGNAL(signalAllTasksFinished()), this, SLOT(slotFrameSourceTasksFinished()));
+    connect(m_project->frameSource(), SIGNAL(signalTaskProgress(int)), this, SLOT(slotFrameSourceProgress(int)));
 
     m_project->frameSource()->initialize();
     
@@ -457,7 +468,10 @@ void MainWindow::loadProject(QString path)
         m_projectPath = path;
         loadProject(project);
         // After the main window is shown (a project given on the command line is loaded before)
-        QTimer::singleShot(0, this, &MainWindow::askAboutOldCache);
+        QTimer::singleShot(0, this, [this]() {
+            askAboutOldCache();
+            notifyVariableFrameRate();
+        });
     } catch (FrameSourceError &err) {
         QMessageBox(QMessageBox::Warning, tr("Frame source error"), err.message()).exec();
     } catch (Error_sV &err) {
@@ -501,6 +515,25 @@ void MainWindow::askAboutOldCache()
     // The answer is stored in the project file. The project has just been opened and has
     // no other changes, so it is saved right away.
     if (!isWindowModified()) {
+        slotSaveProject();
+    }
+}
+
+void MainWindow::notifyVariableFrameRate()
+{
+    const VideoFrameSource_sV *video = dynamic_cast<const VideoFrameSource_sV *>(m_project->frameSource());
+    if (video == nullptr || !video->mediaInfo().vfr || m_project->preferences()->vfrNoticeShown()) {
+        return;
+    }
+    const MediaInfo_sV &info = video->mediaInfo();
+    QMessageBox::information(this, tr("Variable frame rate"),
+                             tr("%1 has a variable frame rate. slowmoVideo uses its %2 frames one after "
+                                "the other at %3 fps, so times in the project can differ slightly from "
+                                "the times in the video.")
+                             .arg(QFileInfo(info.filename).fileName()).arg(info.frameCount)
+                             .arg(info.fps(), 0, 'f', 3));
+    m_project->preferences()->vfrNoticeShown() = true;
+    if (!isWindowModified() && !m_project->projectFilename().isEmpty()) {
         slotSaveProject();
     }
 }
@@ -589,13 +622,13 @@ void MainWindow::displayHelp(QPainter &davinci) const
 void MainWindow::slotForwardInputPosition(qreal frame)
 {
     if (0 <= frame && frame < m_project->frameSource()->framesCount()) {
-        m_wInputMonitor->slotLoadImage(m_project->frameSource()->framePath(qFloor(frame), FrameSize_Small));
+        m_wInputMonitor->slotLoadImage(m_project->frameSource()->previewFrame(qFloor(frame)));
     }
 }
 void MainWindow::slotForwardCurveSrcPosition(qreal frame)
 {
     if (0 <= frame && frame < m_project->frameSource()->framesCount()) {
-        m_wCurveMonitor->slotLoadImage(m_project->frameSource()->framePath(qFloor(frame), FrameSize_Small));
+        m_wCurveMonitor->slotLoadImage(m_project->frameSource()->previewFrame(qFloor(frame)));
     }
 }
 void MainWindow::slotUpdateRenderPreview()
@@ -623,11 +656,7 @@ void MainWindow::updateWindowTitle()
 
 void MainWindow::resetDialogs()
 {
-    if (m_progressDialog != nullptr) {
-        m_progressDialog->close();
-        delete m_progressDialog;
-        m_progressDialog = nullptr;
-    }
+    m_previewProgress->hide();
     if (m_renderProgressDialog != nullptr) {
         m_renderProgressDialog->close();
         delete m_renderProgressDialog;
@@ -750,29 +779,23 @@ void MainWindow::slotRenderingAborted(QString message)
 
 void MainWindow::slotNewFrameSourceTask(const QString taskDescription, int taskSize)
 {
-    if (m_progressDialog == nullptr) {
-        m_progressDialog = new ProgressDialog(this);
-        m_progressDialog->setWindowTitle(tr("Frame extraction progress"));
-        connect(m_project->frameSource(), SIGNAL(signalNextTask(QString,int)), m_progressDialog, SLOT(slotNextTask(QString,int)));
-        connect(m_project->frameSource(), SIGNAL(signalTaskProgress(int)), m_progressDialog, SLOT(slotTaskProgress(int)));
-        connect(m_project->frameSource(), SIGNAL(signalTaskItemDescription(QString)), m_progressDialog, SLOT(slotTaskItemDescription(QString)));
-        connect(m_project->frameSource(), SIGNAL(signalAllTasksFinished()), m_progressDialog, SLOT(slotAllTasksFinished()));
-        connect(m_progressDialog, SIGNAL(signalAbortTask()), m_project->frameSource(), SLOT(slotAbortInitialization()));
-    }
-    m_progressDialog->show();
-    m_progressDialog->slotNextTask(taskDescription, taskSize);
+    // The project stays usable: progress in the status bar, no dialog (spec 004)
+    m_previewProgress->setMaximum(qMax(1, taskSize));
+    m_previewProgress->setValue(0);
+    m_previewProgress->show();
+    statusBar()->showMessage(taskDescription, 3000);
+}
+void MainWindow::slotFrameSourceProgress(int done)
+{
+    m_previewProgress->setValue(done);
 }
 void MainWindow::slotFrameSourceTasksFinished()
 {
-    QTimer::singleShot(200, this, SLOT(slotCloseFrameSourceProgress()));
-}
-void MainWindow::slotCloseFrameSourceProgress()
-{
-    if (m_progressDialog != nullptr) {
-        m_progressDialog->close();
+    m_previewProgress->hide();
+    const QString error = m_project->frameSource()->proxyError();
+    if (!error.isEmpty()) {
+        statusBar()->showMessage(tr("The preview could not be prepared: %1").arg(error));
     }
-    //is right place ? should we check ?
-    m_project->buildCacheFlowSource();
 }
 
 /**

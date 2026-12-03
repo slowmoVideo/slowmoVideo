@@ -130,29 +130,6 @@ double parseNumber(const QString &option, const QString &value)
     return d;
 }
 
-/// Extracts the frames, as the GUI does when it opens a project (F31)
-void prepareFrames(Project_sV *project, ProgressPrinter &progress)
-{
-    AbstractFrameSource_sV *source = project->frameSource();
-    QObject::connect(source, &AbstractFrameSource_sV::signalNextTask,
-                     [&progress](const QString &desc, int size) { progress.task(desc, size); });
-    QObject::connect(source, &AbstractFrameSource_sV::signalTaskItemDescription,
-                     [&progress](const QString &desc) { progress.item(desc); });
-
-    if (!source->initialized()) {
-        QEventLoop loop;
-        QObject::connect(source, &AbstractFrameSource_sV::signalAllTasksFinished, &loop, &QEventLoop::quit);
-        source->initialize();
-        if (!source->initialized()) {
-            loop.exec();
-        }
-    }
-    if (!source->initialized()) {
-        throw Error_sV(QObject::tr("Could not extract the frames from the source video. "
-                                   "Run with --verbose to see the ffmpeg output."));
-    }
-}
-
 int render(const QStringList &arguments)
 {
     QCommandLineParser parser;
@@ -243,7 +220,7 @@ int render(const QStringList &arguments)
     }
     QScopedPointer<Project_sV> projectOwner(project);
 
-    prepareFrames(project, progress);
+    // Frames are decoded while rendering (spec 004); nothing to extract first.
 
     if (parser.isSet(optInput)) {
         const double speed = parser.isSet(optSpeed) ? parseNumber("speed", parser.value(optSpeed)) : 0.5;

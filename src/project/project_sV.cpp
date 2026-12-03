@@ -27,9 +27,6 @@ the Free Software Foundation, either version 3 of the License, or
 #include "videoFrameSource_sV.h"
 #include "imagesFrameSource_sV.h"
 
-#if 1
-#include "work_flow.h"
-#endif
 
 #include <cmath>
 
@@ -70,30 +67,10 @@ void Project_sV::init()
     m_shutterFunctions = new ShutterFunctionList_sV(m_nodes);
     m_renderTask = nullptr;
 
-
-    /* better here ? */
-    int tid;
-    for(tid=0;tid<4;tid++) {
-      worker[tid]=0;
-      thread[tid]=0;
-    }
 }
 
 Project_sV::~Project_sV()
 {
-    int tid;
-    for(tid=0;tid<4;tid++) {
-      if (worker[tid]!=0) {
-            worker[tid]->abort();
-            thread[tid]->wait();
-
-            //qDebug()<<"Deleting thread and worker in Thread "<<this->QObject::thread()->currentThreadId();
-
-            delete worker[tid];
-            delete thread[tid];
-      }
-    }
-
     delete m_renderTask;
     delete m_preferences;
     delete m_frameSource;
@@ -543,62 +520,3 @@ QList<NodeList_sV::PointerWithDistance> Project_sV::objectsNear(QPointF pos, qre
 
     return list;
 }
-
-/**
- *  start an optical flow on a thread
- *
- *  @param threadid  the thread on which to run our flow
- *  @param frameSize size of frame for calcul (small/orig)
- *  @param direction flow direction
- */
-void Project_sV::startFlow(int threadid,const FrameSize frameSize,int direction)
-{
-    thread[threadid] = new QThread();
-    worker[threadid] = new WorkerFlow();
-
-    // set on what to work ...
-    worker[threadid]->setFrameSize(frameSize);
-    worker[threadid]->setProject(this);
-    worker[threadid]->setDirection(direction);
-    worker[threadid]->setFlowSource(flowSource());
-
-    worker[threadid]->moveToThread(thread[threadid]);
-    //connect(worker, SIGNAL(valueChanged(QString)), ui->label, SLOT(setText(QString)));
-    connect(worker[threadid], SIGNAL(workFlowRequested()), thread[threadid], SLOT(start()));
-    connect(thread[threadid], SIGNAL(started()), worker[threadid], SLOT(doWorkFlow()));
-    connect(worker[threadid], SIGNAL(finished()), thread[threadid], SLOT(quit()), Qt::DirectConnection);
-
-    // let's start
-    thread[threadid]->wait(); // If the thread is not running, this will immediately return.
-
-    worker[threadid]->requestWork();
-}
-
-/**
- * prebuild the optical flow using threading
- */
-void Project_sV::buildCacheFlowSource()
-{
-
-    QSettings settings;
-    bool precalc = settings.value("preferences/precalcFlow", true).toBool();
-    if (precalc && (m_flowSource != nullptr)) {
-#if 0
-        qDebug() << "Creating cached FlowSources ";
-        Q_ASSERT(m_flowSource != nullptr);
-        // TODO: test/check better place ?
-        // we should do it for each size/each way
-        // use threading here
-
-        startFlow(0,FrameSize_Small,0);
-        startFlow(1,FrameSize_Small,1);
-        startFlow(2,FrameSize_Orig,0);
-        startFlow(3,FrameSize_Orig,1);
-#else
-        qDebug() << "cache flow source disable";
-#endif
-
-    }
-
-}
-

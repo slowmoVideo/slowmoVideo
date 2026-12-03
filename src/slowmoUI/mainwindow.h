@@ -32,6 +32,7 @@ namespace Ui {
 
 class Canvas;
 class ProgressDialog;
+class QProgressBar;
 class QShortcut;
 class QSignalMapper;
 class QActionGroup;
@@ -94,7 +95,8 @@ private:
     QAction *m_aToolMove;
     QActionGroup *m_toolGroup;
 
-    ProgressDialog *m_progressDialog;
+    /// Progress of the preview (proxy) pass, in the status bar
+    QProgressBar *m_previewProgress;
     ProgressDialog *m_renderProgressDialog;
     FlowExaminer *m_flowExaminer;
 
@@ -111,6 +113,8 @@ private:
     void loadProject(Project_sV *project);
     /// Offers once per project to delete the cache folders of slowmoVideo ≤ 0.6 (spec 005)
     void askAboutOldCache();
+    /// Tells once per project that the source has a variable frame rate (spec 004, R3)
+    void notifyVariableFrameRate();
     void resetDialogs();
     void updateWindowTitle();
 	bool okToContinue();
@@ -127,7 +131,7 @@ private:
 
     void slotNewFrameSourceTask(const QString taskDescription, int taskSize);
     void slotFrameSourceTasksFinished();
-    void slotCloseFrameSourceProgress();
+    void slotFrameSourceProgress(int done);
 
     void slotRenderingAborted(QString message);
 

@@ -34,7 +34,7 @@ NewProjectDialog::NewProjectDialog(QWidget *parent) :
     ui->radioVideo->setChecked(true);
 
     ui->projectDir->setText(m_settings.value("directories/lastProjectDir", QDir::current().absolutePath()).toString());
-    m_videoInfo.streamsCount = 0;
+    m_videoOk = false;
 
     connect(ui->browseInputVideo, SIGNAL(clicked()), this, SLOT(slotSelectVideoFile()));
     connect(ui->browseInputImages, SIGNAL(clicked()), this, SLOT(slotSelectImages()));
@@ -119,20 +119,6 @@ void NewProjectDialog::slotSelectVideoFile()
         ui->txtVideoInfo->clear();
 
         slotUpdateVideoInfo();
-
-        if (m_videoInfo.streamsCount <= 0) {
-            // No video stream found. Check if the path contains a non-ASCII character and warn if this is the case.
-            unsigned char ascii;
-            for (int i = 0; i < ui->inputVideo->text().length(); i++) {
-                ascii = ui->inputVideo->text().at(i).toLatin1();
-                if (ascii == 0 || ascii > 0x7f) {
-                    ui->txtVideoInfo->appendPlainText(
-                                tr("Character %1 is not an ASCII character. This file path will likely not work with ffmpeg.")
-                                .arg(ui->inputVideo->text().at(i)));
-                    break;
-                }
-            }
-        }
     }
 }
 
@@ -177,16 +163,22 @@ void NewProjectDialog::slotSelectProjectDir()
 
 void NewProjectDialog::slotUpdateVideoInfo()
 {
-    QFile file(ui->inputVideo->text());
-    if (file.exists()) {
-        m_videoInfo = getInfo(ui->inputVideo->text().toStdString().c_str());
-        QString text = tr("Number of video streams: %1\nFrames: %2\nSize: %3×%4\n")
-                .arg(m_videoInfo.streamsCount).arg(m_videoInfo.framesCount)
-                .arg(m_videoInfo.width).arg(m_videoInfo.height);
-        text.append(tr("Frame rate: %1/%2").arg(m_videoInfo.frameRateNum).arg(m_videoInfo.frameRateDen));
-        ui->txtVideoInfo->setPlainText(text);
+    m_videoOk = false;
+    if (QFileInfo(ui->inputVideo->text()).isFile()) {
+        try {
+            m_videoInfo = MediaInfo_sV::probe(ui->inputVideo->text());
+            m_videoOk = true;
+            QString text = tr("Codec: %1, %2 (%3 bit)\nFrames: about %4\nSize: %5×%6\n")
+                    .arg(m_videoInfo.codec, m_videoInfo.pixelFormat).arg(m_videoInfo.bitDepth)
+                    .arg(m_videoInfo.frameCount)
+                    .arg(m_videoInfo.displayWidth()).arg(m_videoInfo.displayHeight());
+            text.append(tr("Frame rate: %1/%2 (%3 fps)").arg(m_videoInfo.rateNum).arg(m_videoInfo.rateDen)
+                        .arg(m_videoInfo.fps(), 0, 'f', 3));
+            ui->txtVideoInfo->setPlainText(text);
+        } catch (Error_sV &err) {
+            ui->txtVideoInfo->setPlainText(err.message());
+        }
     } else {
-        m_videoInfo.streamsCount = 0;
         ui->txtVideoInfo->setPlainText(tr("No video stream detected."));
     }
     slotUpdateButtonStates();
@@ -221,12 +213,7 @@ void NewProjectDialog::slotUpdateButtonStates()
 
     if (ui->radioVideo->isChecked()) {
         // Validate the video file
-#if 0
-	// ubuntu can't handle mp4 correctly ?
-        if (m_videoInfo.streamsCount > 0 && m_videoInfo.framesCount > 0) {
-#else
-        if (m_videoInfo.streamsCount > 0) {
-#endif
+        if (m_videoOk) {
             ui->inputVideo->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colOk.name()));
             m_inputFile = ui->inputVideo->text();
         } else {

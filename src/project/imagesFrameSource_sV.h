@@ -31,39 +31,22 @@ public:
 
     static QString validateImages(const QStringList images);
 
-    void initialize();
-    bool initialized() const;
-
-    int64_t framesCount() const;
-    const Fps_sV* fps() const;
-    QImage frameAt(const uint frame, const FrameSize frameSize = FrameSize_Orig);
-    const QString framePath(const uint frame, const FrameSize frameSize) const;
+    int64_t framesCount() const override;
+    const Fps_sV* fps() const override;
+    QSize frameSize() const override { return m_size; }
 
     const QStringList inputFiles() const;
     QString fingerprint() const override { return m_fingerprint; }
 
-    void loadOrigFrames() { }; // TODO
-    
-public slots:
-    void slotAbortInitialization();
+protected:
+    QImage readFrame(int64_t frame) noexcept(false) override;
+    ProxyBuilder_sV *createProxyBuilder() override;
 
 private:
     QStringList m_imagesList;
-    QDir m_dirImagesSmall;
     QString m_fingerprint;
-    QSize m_sizeSmall;
-
+    QSize m_size;
     Fps_sV m_fps;
-
-    bool m_initialized;
-    bool m_stopInitialization;
-    int m_nextFrame;
-
-
-
-private slots:
-    void slotContinueInitialization();
-
 };
 
 #endif // IMAGESFRAMESOURCE_SV_H

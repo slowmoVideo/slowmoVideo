@@ -16,7 +16,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QtCore/QElapsedTimer>
 
-#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 #include <opencv2/video/tracking.hpp>
 
 FlowSourceOpenCV_sV::FlowSourceOpenCV_sV(Project_sV *project) :
@@ -26,6 +26,20 @@ FlowSourceOpenCV_sV::FlowSourceOpenCV_sV(Project_sV *project) :
 }
 
 namespace {
+/// Grey image of a frame (QImage RGB32 → 8-bit grey)
+cv::Mat grayFrame(Project_sV *project, uint frame, FrameSize frameSize)
+{
+    const QImage image = project->frameSource()->frameAt(frame, frameSize).convertToFormat(QImage::Format_RGB32);
+    if (image.isNull()) {
+        throw FlowBuildingError(QObject::tr("Could not read frame %1").arg(frame));
+    }
+    const cv::Mat bgra(image.height(), image.width(), CV_8UC4, const_cast<uchar *>(image.constBits()),
+                       image.bytesPerLine());
+    cv::Mat gray;
+    cv::cvtColor(bgra, gray, cv::COLOR_BGRA2GRAY);
+    return gray;
+}
+
 void saveFlow(const cv::Mat &flow, const std::string &filename)
 {
     FlowField_sV flowField(flow.cols, flow.rows);
@@ -59,16 +73,14 @@ FlowField_sV* FlowSourceOpenCV_sV::buildFlow(uint leftFrame, uint rightFrame, Fr
     if (!QFile(flowFileName).exists()) {
         QElapsedTimer time;
         time.start();
-        const QString prevpath = project()->frameSource()->framePath(leftFrame, frameSize);
-        const QString path = project()->frameSource()->framePath(rightFrame, frameSize);
-
-        const cv::Mat prevgray = cv::imread(prevpath.toStdString(), cv::IMREAD_GRAYSCALE);
-        if (prevgray.empty()) {
-            throw FlowBuildingError(QObject::tr("Could not read image %1").arg(prevpath));
-        }
-        const cv::Mat gray = cv::imread(path.toStdString(), cv::IMREAD_GRAYSCALE);
-        if (gray.empty()) {
-            throw FlowBuildingError(QObject::tr("Could not read image %1").arg(path));
+        cv::Mat prevgray, gray;
+        try {
+            prevgray = grayFrame(project(), leftFrame, frameSize);
+            gray = grayFrame(project(), rightFrame, frameSize);
+        } catch (FlowBuildingError &) {
+            throw;
+        } catch (Error_sV &err) {
+            throw FlowBuildingError(err.message());
         }
 
         // Flow such that prev(x) = next(x + flow(x))

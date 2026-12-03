@@ -12,8 +12,6 @@ the Free Software Foundation, either version 3 of the License, or
 #define INPUTMONITOR_H
 
 #include <QWidget>
-#include <QSemaphore>
-#include <QCache>
 #include <QImage>
 
 namespace Ui {
@@ -21,7 +19,7 @@ namespace Ui {
 }
 
 /**
-  \brief Used for displaying input frames at the mouse position.
+  \brief Shows input frames at the mouse position.
   */
 class FrameMonitor : public QWidget
 {
@@ -31,25 +29,11 @@ public:
     explicit FrameMonitor(QWidget *parent = 0);
     ~FrameMonitor();
 
-	  void setCacheLimit(int n);
-	  int cacheLimit() { return cache_limit; };
-
-protected:
-    virtual void paintEvent(QPaintEvent *event);
-    virtual void closeEvent(QCloseEvent *event) ;
-
 public slots:
-    void slotLoadImage(const QString &filename);
+    void slotLoadImage(const QImage &image);
 
 private:
     Ui::FrameMonitor *ui;
-
-    QSemaphore m_semaphore;
-    QString *m_queue[2];
-    
-    // for cache mgmt
-	  int cache_limit;
-    QCache<QString, QImage> imgCache;
 };
 
 #endif // INPUTMONITOR_H

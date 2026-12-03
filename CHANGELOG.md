@@ -75,6 +75,17 @@ Project ID and cache location (spec 005, batch 5a):
 * Changed: Frames written for encoding a video are deleted after the video is encoded
 * Changed: Project files are version 2.8
 
+Decoding with libav (spec 004, batch 4a):
+
+* Changed: Videos are decoded with the FFmpeg libraries (libavformat, libavcodec, libswscale) instead of extracting every frame as PNG with the `ffmpeg` program (#205, #118). Opening GX010353 (32 s at 200 fps) took several minutes and wrote gigabytes of PNG files; now the project is usable at once and nothing is extracted
+* Added: While a project is open, a small preview video (proxy) of the source is made in the background, with progress in the status bar; frames that are not ready yet show "Preparing preview …". Image sequences get a proxy too. Index and proxy are kept in `~/.cache/slowmoVideo/sources/` and shared by all projects on the same source
+* Changed: Building needs the FFmpeg development libraries ≥ 6.1 (`libavformat-dev`, `libavcodec-dev`, `libavutil-dev`, `libswscale-dev`). Encoding still uses the `ffmpeg` program until 4b
+* Added: Sources with a variable frame rate are detected; slowmoVideo says once per project that it uses their frames one after the other at the average rate
+* Added: The rotation stored in phone videos is applied
+* Changed: Rendering at original size decodes the frames it needs; frames that fall on a source frame are identical to the frames the `ffmpeg` program decodes
+* Changed: A video that cannot be opened or decoded (damaged, truncated, not a video) gives a message naming the file and the libav error; `render` exits with code 1
+* Added: CI builds and tests also with the oldest supported libraries (Ubuntu 24.04: ffmpeg 6.1, Qt 6.5)
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

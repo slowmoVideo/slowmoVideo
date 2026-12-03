@@ -19,7 +19,6 @@ add_library(sV STATIC
 target_link_libraries(sV PUBLIC sVcommon sVflow Qt6::Core Qt6::Gui)
 
 add_library(sVinfo STATIC
-  videoInfo_sV.cpp
   avconvInfo_sV.cpp
 )
 target_link_libraries(sVinfo PUBLIC sVcommon Qt6::Core Qt6::Gui)

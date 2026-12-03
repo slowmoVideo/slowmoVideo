@@ -87,7 +87,7 @@ private:
     int m_maxSamples;
     float m_slowmoMaxFrameDist;
 
-    QString cachedFramePath(float framePos, const RenderPreferences_sV &prefs, bool highPrecision = false);
+    QImage cachedFrame(float framePos, const RenderPreferences_sV &prefs, bool highPrecision = false);
     void createDirectories();
 
     QDir cacheDir(FrameSize size) const;

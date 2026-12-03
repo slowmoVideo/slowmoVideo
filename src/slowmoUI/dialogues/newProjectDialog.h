@@ -17,7 +17,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "project/project_sV.h"
 
-#include "lib/videoInfo_sV.h"
+#include "media/mediaInfo_sV.h"
 
 namespace Ui {
     class NewProjectDialog;
@@ -43,7 +43,8 @@ private:
     Ui::NewProjectDialog *ui;
     QButtonGroup *m_buttonGroup;
 
-    VideoInfoSV m_videoInfo;
+    MediaInfo_sV m_videoInfo;
+    bool m_videoOk;
     QStringList m_images;
     QString m_imagesMsg;
 

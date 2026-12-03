@@ -81,6 +81,7 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     QDomElement canvas_xAxisFPS = doc.createElement("canvas_xAxisFPS");
     QDomElement snapToFrames = doc.createElement("snapToFrames");
     QDomElement imagesSkipExisting = doc.createElement("imagesSkipExisting");
+    QDomElement vfrNotice = doc.createElement("vfrNotice");
     preferences.appendChild(renderSectionMode);
     renderSectionMode.appendChild(renderStartTag);
     renderSectionMode.appendChild(renderEndTag);
@@ -103,6 +104,7 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     preferences.appendChild(canvas_xAxisFPS);
     preferences.appendChild(snapToFrames);
     preferences.appendChild(imagesSkipExisting);
+    preferences.appendChild(vfrNotice);
     renderSectionMode.setAttribute("mode", pr->renderSectionMode());
     renderStartTag.setAttribute("label", pr->renderStartTag());
     renderEndTag.setAttribute("label", pr->renderEndTag());
@@ -127,6 +129,7 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     canvas_xAxisFPS.setAttribute("fps", pr->canvas_xAxisFPS().toString());
     snapToFrames.setAttribute("enabled", pr->snapToFrames() ? 1 : 0);
     imagesSkipExisting.setAttribute("enabled", pr->imagesSkipExisting() ? 1 : 0);
+    vfrNotice.setAttribute("shown", pr->vfrNoticeShown() ? 1 : 0);
 
 
     // Project Resources
@@ -597,6 +600,9 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 xml.skipCurrentElement();
                             } else if (xml.name() == "imagesSkipExisting") {
                                 pr->imagesSkipExisting() = xml.attributes().value("enabled").toString() == "1";
+                                xml.skipCurrentElement();
+                            } else if (xml.name() == "vfrNotice") {
+                                pr->vfrNoticeShown() = xml.attributes().value("shown").toString() == "1";
                                 xml.skipCurrentElement();
                             }
 

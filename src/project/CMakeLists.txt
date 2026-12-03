@@ -26,10 +26,9 @@ add_library(sVproj STATIC
   motionBlur_sV.cpp
   canvasObject_sV.h
   exportVideoRenderTarget.cpp
-  work_flow.cpp
 )
 target_link_libraries(sVproj PUBLIC
-  sV sVinfo sVflow sVencode
+  sV sVinfo sVflow sVencode sVmedia
   Qt6::Core Qt6::Gui Qt6::Xml Qt6::Qml Qt6::Concurrent
   ${OpenCV_LIBS}
 )

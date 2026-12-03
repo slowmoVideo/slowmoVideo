@@ -74,10 +74,10 @@ QImage MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPre
 
     float pos = lowRounded;
 
-    QStringList frameList;
+    QList<QImage> frameList;
 
     while (pos < high) {
-        frameList << cachedFramePath(pos, prefs);
+        frameList << cachedFrame(pos, prefs);
         pos += dist;
     }
     qDebug() << "Fast blurring " << frameList.size() << " frames from " << startFrame << " to " << endFrame << ", low: " << low
@@ -104,7 +104,7 @@ QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderP
     low = qMax(low, float(0));
     high = qMin(high, (float)m_project->frameSource()->framesCount());
 
-    QStringList frameList;
+    QList<QImage> frameList;
     float increment = (high-low)/(m_slowmoSamples-1);
     if (increment < .1) {
         qDebug() << "slowmoBlur(): Increasing distance from " << increment << " to .1";
@@ -115,7 +115,7 @@ QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderP
         increment = m_slowmoMaxFrameDist;
     }
     for (float pos = low; pos <= high; pos += increment) {
-        frameList << cachedFramePath(pos, prefs, true);
+        frameList << cachedFrame(pos, prefs, true);
     }
 
     return Shutter_sV::combine(frameList);
@@ -235,8 +235,11 @@ QDir MotionBlur_sV::cacheDir(FrameSize size) const
     }
 }
 
-QString MotionBlur_sV::cachedFramePath(float framePos, const RenderPreferences_sV &prefs, bool highPrecision)
+QImage MotionBlur_sV::cachedFrame(float framePos, const RenderPreferences_sV &prefs, bool highPrecision)
 {
+    if (fabs(framePos-int(framePos)) < MOTIONBLUR_PRECISION_LIMIT) {
+        return m_project->frameSource()->frameAt(uint(framePos), prefs.size);
+    }
     int precision = 2;
     if (highPrecision) { precision = 2; } /// \todo check precision
     int width = 5+1 + precision;
@@ -249,17 +252,14 @@ QString MotionBlur_sV::cachedFramePath(float framePos, const RenderPreferences_s
         qDebug() << "MotionBlur: Frame size " << toString(prefs.size) << " given, not supported!";
         Q_ASSERT(false);
     }
-    if (fabs(framePos-int(framePos)) < MOTIONBLUR_PRECISION_LIMIT) {
-        name = m_project->frameSource()->framePath(uint(framePos), prefs.size);
-    } else {
-        if (!QFileInfo(name).exists()) {
-            qDebug() << name << " does not exist yet. Interpolating and saving to cache.";
-            QImage frm = Interpolator_sV::interpolate(m_project, framePos, prefs);
-            QDir().mkpath(QFileInfo(name).absolutePath());
-            frm.save(name);
-        }
+    QImage frame(name);
+    if (frame.isNull()) {
+        qDebug() << name << " does not exist yet. Interpolating and saving to cache.";
+        frame = Interpolator_sV::interpolate(m_project, framePos, prefs);
+        QDir().mkpath(QFileInfo(name).absolutePath());
+        frame.save(name);
     }
-    return name;
+    return frame;
 }
 
 void MotionBlur_sV::slotUpdateProjectDir()

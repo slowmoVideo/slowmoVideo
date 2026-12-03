@@ -7,9 +7,9 @@
 #include "testShutterFunction_sV.h"
 #include "testProject_sV.h"
 #include "testNodeList_sV.h"
-#include "testVideoInfo_sV.h"
 #include "testAvconvInfo_sV.h"
 #include "testCacheLocation_sV.h"
+#include "testMediaSource_sV.h"
 
 #include <QtTest/QtTest>
 #include <QCoreApplication>
@@ -46,14 +46,14 @@ int main(int argc, char *argv[])
     TestNodeList_sV nodes;
     status |= QTest::qExec(&nodes);
 
-    TestVideoInfo_sV videoInfo;
-    status |= QTest::qExec(&videoInfo);
-
     TestAvconvInfo_sV avconvInfo;
     status |= QTest::qExec(&avconvInfo);
 
     TestCacheLocation_sV cacheLocation;
     status |= QTest::qExec(&cacheLocation);
+
+    TestMediaSource_sV media;
+    status |= QTest::qExec(&media);
 
     return status;
 }

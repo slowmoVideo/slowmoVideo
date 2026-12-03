@@ -11,309 +11,86 @@ the Free Software Foundation, either version 3 of the License, or
 #include "videoFrameSource_sV.h"
 #include "project_sV.h"
 #include "cacheLocation_sV.h"
+#include "../media/mediaError_sV.h"
+#include "../media/mediaSource_sV.h"
+#include "../media/proxy_sV.h"
 
-#include <QtCore/QProcess>
-#include <QtCore/QTimer>
 #include <QtCore/QElapsedTimer>
-#include <QtCore/QRegularExpression>
+#include <QtCore/QFileInfo>
 
-const QRegularExpression VideoFrameSource_sV::regexFrameNumber("frame=\\s*(\\d+)");
-
-//not sure about that here, means unlimited !
-const int tmout = (-1);
-
-/// \todo Check QProcess::exitCode() to find out if ffmpeg worked or not
 VideoFrameSource_sV::VideoFrameSource_sV(const Project_sV *project, const QString &filename) noexcept(false) :
     AbstractFrameSource_sV(project),
-    m_inFile(filename),
-    m_fps(1,1),
-    m_ffmpegSemaphore(1),
-    m_initialized(false),
-    cur_frame(0)
+    m_inFile(QFileInfo(filename).absoluteFilePath()),
+    m_fps(1, 1)
 {
     if (!QFileInfo(filename).exists()) {
         throw FrameSourceError(tr("Video file %1 does not exist!").arg(filename));
     }
+    try {
+        m_info = MediaInfo_sV::probe(m_inFile);
+        m_fps = Fps_sV(m_info.rateNum, m_info.rateDen);
 
-    m_videoInfo = new VideoInfoSV();
-    // use copy constructor 
-    *m_videoInfo = getInfo(filename.toStdString().c_str());
-
-    if (m_videoInfo->streamsCount <= 0) {
-        qDebug() << "Video info is invalid: " << filename;
-        throw FrameSourceError(tr("Video is invalid, no streams found in %1").arg(filename));
+        // Frame index: from the source tier of the cache, or built by reading the packets
+        m_fingerprint = CacheLocation_sV::sourceFingerprint(QStringList() << m_inFile);
+        const QDir dir = CacheLocation_sV::sourceDir(m_fingerprint);
+        const QString indexFile = dir.absoluteFilePath("index.bin");
+        auto index = std::make_shared<FrameIndex_sV>();
+        if (!index->load(indexFile)) {
+            QElapsedTimer timer;
+            timer.start();
+            *index = FrameIndex_sV::scan(m_inFile);
+            dir.mkpath(".");
+            if (!index->save(indexFile)) {
+                qWarning() << "Could not save the frame index to" << indexFile;
+            }
+            qDebug() << "Frame index of" << m_inFile << "built in" << timer.elapsed() << "ms";
+        }
+        m_index = index;
+        m_info.frameCount = m_index->size();
+        m_info.vfr = m_index->isVfr();
+    } catch (Error_sV &err) {
+        throw FrameSourceError(err.message());
     }
-    m_fps = Fps_sV(m_videoInfo->frameRateNum, m_videoInfo->frameRateDen);
-
-
-
-    // Frames depend only on the video: source tier of the cache, shared by projects on it
-    m_fingerprint = CacheLocation_sV::sourceFingerprint(QStringList() << QFileInfo(filename).absoluteFilePath());
-    m_dirFramesSmall = CacheLocation_sV::sourceDir(m_fingerprint, "frames/small");
-    m_dirFramesOrig = CacheLocation_sV::sourceDir(m_fingerprint, "frames/orig");
-    locateFFmpeg();
-
-    m_ffmpeg = new QProcess(this);
-    m_timer = new QTimer(this);
-
-    QObject::connect(m_timer, SIGNAL(timeout()), this, SLOT(slotProgressUpdate()));
+    qDebug().nospace() << "Video " << m_inFile << ": " << m_info.codec << " " << m_info.width << "×" << m_info.height
+                       << " " << m_info.pixelFormat << ", " << m_info.rateNum << "/" << m_info.rateDen << " fps, "
+                       << m_info.frameCount << " frames" << (m_info.vfr ? " (VFR)" : "");
 }
+
 VideoFrameSource_sV::~VideoFrameSource_sV()
 {
-    delete m_ffmpeg;
-    delete m_timer;
-    delete m_videoInfo;
-}
-
-
-
-void VideoFrameSource_sV::initialize()
-{
-    if (!initialized()) {
-        // Start the frame extraction process
-        slotExtractSmallFrames();
-    }
-}
-bool VideoFrameSource_sV::initialized() const
-{
-    return m_initialized;
 }
 
 int64_t VideoFrameSource_sV::framesCount() const
 {
-    return m_videoInfo->framesCount;
-}
-
-void VideoFrameSource_sV::setFramesCount(int64_t framesCount) {
-    //qDebug() << "setting frameCount "<< framesCount;
-    m_videoInfo->framesCount = framesCount;
+    return m_index->size();
 }
 
 const Fps_sV* VideoFrameSource_sV::fps() const
 {
     return &m_fps;
 }
-QImage VideoFrameSource_sV::frameAt(const uint frame, const FrameSize frameSize)
+
+QSize VideoFrameSource_sV::frameSize() const
 {
-    // TODO:
-    QString path = framePath(frame, frameSize);
-    //qDebug() << "frameAt "<< frame;
-#if 0
-     if(frameCache.contains(path))
-	     return *(frameCache.object(path));
-#endif
-    QImage _frame = QImage(path);
-#if 0
-     frameCache.insert(path, &_frame);
-#endif
-    return _frame;
+    return QSize(m_info.displayWidth(), m_info.displayHeight());
 }
+
 const QString VideoFrameSource_sV::videoFile() const
 {
-    return m_inFile.fileName();
+    return m_inFile;
 }
 
-const QString VideoFrameSource_sV::framePath(const uint frame, const FrameSize frameSize) const
+QImage VideoFrameSource_sV::readFrame(int64_t frame) noexcept(false)
 {
-    QString dir;
-    switch (frameSize) {
-    case FrameSize_Orig:
-        dir = m_dirFramesOrig.absolutePath();
-        break;
-    case FrameSize_Small:
-    default:
-        dir = m_dirFramesSmall.absolutePath();
-        break;
+    if (!m_source) {
+        m_source.reset(new MediaSource_sV(m_inFile, m_index));
     }
-
-    // ffmpeg numbering starts with 1, therefore add 1 to the frame number
-    return QString("%1/frame%2.png").arg(dir).arg(frame+1, 5, 10, QChar::fromLatin1('0'));
+    // 8 bit directly from YUV (identical to frames extracted by the ffmpeg program);
+    // the render pipeline is 8 bit until spec 006 replaces it.
+    return m_source->image(frame);
 }
 
-void VideoFrameSource_sV::extractFramesFor(const FrameSize frameSize, QProcess *process)
+ProxyBuilder_sV *VideoFrameSource_sV::createProxyBuilder()
 {
-    (frameSize == FrameSize_Small ? m_dirFramesSmall : m_dirFramesOrig).mkpath(".");
-
-    QStringList args;
-    args << "-i" << m_inFile.fileName();
-    args << "-f" << "image2";
-
-    if (frameSize == FrameSize_Small) {
-        int w = m_videoInfo->width;
-        int h = m_videoInfo->height;
-        while (w > 600) {
-            w /= 2;
-            h /= 2;
-        }
-        qDebug() << "Thumbnail frame size: " << w << "x" << h;
-        args << "-s" << QString("%1x%2").arg(w).arg(h);
-        args << m_dirFramesSmall.absoluteFilePath("frame%05d.png");
-    } else {
-        args << m_dirFramesOrig.absoluteFilePath("frame%05d.png");
-    }
-
-    qDebug() << "Extracting frames with " << m_avconvInfo.executablePath() << args;
-//    {
-//        QStringList a2;
-//        a2 << "-version";
-//        process->start(m_settings.value("binaries/ffmpeg").toString());//, "ffmpeg").toString(), a2);
-//        qDebug() << process->readAllStandardOutput();
-//        qDebug() << process->readAllStandardError();
-//        process->terminate();
-//    }
-    process->start(m_avconvInfo.executablePath(), args);
-    qDebug() << process->readAllStandardOutput();
-    qDebug() << process->readAllStandardError();
-}
-
-bool VideoFrameSource_sV::rebuildRequired(const FrameSize frameSize)
-{
-    bool needsRebuild = false;
-
-    QImage frame = frameAt(0, frameSize);
-    needsRebuild |= frame.isNull();
-
-    //qDebug() << "last frame to check " << m_videoInfo->framesCount-1;
-    // rewind a little bit to account rounding error...
-    frame = frameAt(m_videoInfo->framesCount-10, frameSize);
-    needsRebuild |= frame.isNull();
-
-    return needsRebuild;
-}
-
-void VideoFrameSource_sV::locateFFmpeg()
-{
-    // Not stored in the settings: the bundled ffmpeg path changes with each AppImage start.
-    if (!m_avconvInfo.locate()) {
-        throw FrameSourceError(tr("ffmpeg/avconv executable not found! Cannot load video."
-                                  "\n(It is also possible that it took a little long to respond "
-                                  "due to high workload, so you might want to try again.)"));
-    }
-}
-
-void VideoFrameSource_sV::slotExtractSmallFrames()
-{
-    emit signalNextTask(tr("Extracting thumbnail-sized frames from the video file"), m_videoInfo->framesCount);
-    m_timer->start(100);
-    if (rebuildRequired(FrameSize_Small)) {
-
-        m_ffmpegSemaphore.acquire();
-
-        m_ffmpeg->waitForFinished(tmout);
-        m_ffmpeg->terminate();
-
-        disconnect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, nullptr);
-        connect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, SLOT(slotExtractOrigFrames()));
-
-        extractFramesFor(FrameSize_Small, m_ffmpeg);
-
-        m_ffmpegSemaphore.release();
-
-    } else {
-        slotExtractOrigFrames();
-    }
-}
-
-void VideoFrameSource_sV::slotExtractOrigFrames()
-{
-    emit signalNextTask(tr("Extracting original-sized frames from the video file"), m_videoInfo->framesCount);
-    m_timer->start(100);
-    if (rebuildRequired(FrameSize_Orig)) {
-
-        m_ffmpegSemaphore.acquire();
-
-        m_ffmpeg->waitForFinished(tmout);
-        m_ffmpeg->terminate();
-
-        disconnect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, 0);
-        connect(m_ffmpeg, SIGNAL(finished(int,QProcess::ExitStatus)), this, SLOT(slotInitializationFinished()));
-
-        extractFramesFor(FrameSize_Orig, m_ffmpeg);
-
-        m_ffmpegSemaphore.release();
-
-    } else {
-        slotInitializationFinished();
-    }
-}
-
-void VideoFrameSource_sV::slotInitializationFinished()
-{
-    m_timer->stop();
-    emit signalAllTasksFinished();
-
-    m_ffmpegSemaphore.acquire();
-    m_ffmpeg->waitForFinished(tmout);
-
-    QRegularExpressionMatch match;
-    QString s;
-    s = QString(m_ffmpeg->readAllStandardError());
-    qDebug() << "slotExtractOrigFrames : " << s << "end";
-    for (auto it = regexFrameNumber.globalMatch(s); it.hasNext(); ) {
-        match = it.next();
-    }
-    if (match.hasMatch()) {
-        //fprintf(stderr,"last frame is : %d\n",match.captured(1).toInt());
-        setFramesCount(match.captured(1).toLong());
-    }  else {
-        //fprintf(stderr, "last frame not found !\n" );
-        qDebug() << "last frame not found";
-    }
-
-    m_ffmpeg->terminate();
-    m_ffmpegSemaphore.release();
-
-    if (!rebuildRequired(FrameSize_Small) && !rebuildRequired(FrameSize_Orig)) {
-        m_initialized = true;
-    }
-}
-
-void VideoFrameSource_sV::slotAbortInitialization()
-{
-    m_ffmpegSemaphore.acquire();
-    if (m_ffmpeg != NULL) {
-        m_ffmpeg->terminate();
-    }
-    m_ffmpegSemaphore.release();
-
-}
-
-void VideoFrameSource_sV::slotProgressUpdate()
-{
-    QRegularExpressionMatch match;
-    QString s;
-    m_ffmpegSemaphore.acquire();
-    s = QString(m_ffmpeg->readAllStandardError());
-    for (auto it = regexFrameNumber.globalMatch(s); it.hasNext(); ) {
-        match = it.next();
-    }
-    if (match.hasMatch()) {
-        emit signalTaskProgress(match.captured(1).toInt());
-        emit signalTaskItemDescription(tr("Frame %1 of %2").arg(match.captured(1)).arg(m_videoInfo->framesCount));
-    }
-    m_ffmpegSemaphore.release();
-}
-
-
-void VideoFrameSource_sV::loadOrigFrames()
-{
-    
-    m_ffmpegSemaphore.acquire();
-    
-    m_ffmpeg->waitForFinished(tmout);
-    m_ffmpeg->terminate();
-    
-	QElapsedTimer time;
-        time.start();
-    
-    extractFramesFor(FrameSize_Orig, m_ffmpeg);
-    
-    m_ffmpeg->waitForFinished(tmout);
-    m_ffmpeg->terminate();
-   
-    qDebug() << "ffmpeg in  " << time.elapsed()  << "ms";
-
-    m_ffmpegSemaphore.release();
-    
-    
+    return new ProxyBuilder_sV(proxyDir(), m_inFile, m_index);
 }

@@ -16,7 +16,6 @@ the Free Software Foundation, either version 3 of the License, or
 #include "nodeList_sV.h"
 #include "renderPreferences_sV.h"
 #include "../lib/defs_sV.hpp"
-#include "../lib/videoInfo_sV.h"
 
 
 #include <QtCore/QObject>
@@ -37,7 +36,6 @@ class QSignalMapper;
 class QProcess;
 class QRegExp;
 class QTimer;
-class WorkerFlow;
 class QUndoStack;
 
 /**
@@ -186,9 +184,6 @@ public:
     /// Tells flow source and motion blur that the project cache moved.
     void updateCacheDirs();
 
-    // prebuilt the need optical flow files
-    void buildCacheFlowSource();
-
 
 private:
     QString m_projectFilename;
@@ -213,20 +208,6 @@ private:
 
     void init();
 
-    /**
-     * @brief Thread object which will let us manipulate the running thread
-     */
-    QThread *thread[4];
-    /**
-     * @brief Object which contains methods that should be runned in another thread
-     */
-    WorkerFlow *worker[4];
-
-    
-private:
-
-    // launch a worker thread for optical flow
-    void startFlow(int threadid,const FrameSize frameSize,int direction);
 };
 
 #endif // PROJECT_SV_H

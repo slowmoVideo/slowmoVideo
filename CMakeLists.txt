@@ -63,7 +63,13 @@ set(CMAKE_AUTORCC ON) # not enabled by qt_standard_project_setup
 find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs video)
 message(STATUS "OpenCV ${OpenCV_VERSION}")
 
-# ffmpeg is used as an external program at runtime (see binaries/ffmpeg in the settings).
+# Decoding links the ffmpeg libraries (spec 004); minimum ffmpeg 6.1 (Ubuntu 24.04).
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LIBAV REQUIRED IMPORTED_TARGET
+  libavformat>=60.16 libavcodec>=60.31 libavutil>=58.29 libswscale>=7.5)
+message(STATUS "libavcodec ${LIBAV_libavcodec_VERSION}")
+
+# Encoding still uses the ffmpeg program at runtime (until spec 004, batch 4b).
 find_program(FFMPEG_EXECUTABLE ffmpeg)
 if(NOT FFMPEG_EXECUTABLE)
   message(WARNING "ffmpeg not found. slowmoVideo builds, but needs ffmpeg at runtime.")
@@ -85,6 +91,7 @@ configure_file(src/config.h.in config.h)
 
 add_subdirectory(src/lib/libsvflow)
 add_subdirectory(src/lib)
+add_subdirectory(src/media)
 add_subdirectory(src/libgui)
 add_subdirectory(src/project)
 add_subdirectory(src/slowmoUI)
