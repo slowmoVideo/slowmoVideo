@@ -79,12 +79,23 @@ Decoding with libav (spec 004, batch 4a):
 
 * Changed: Videos are decoded with the FFmpeg libraries (libavformat, libavcodec, libswscale) instead of extracting every frame as PNG with the `ffmpeg` program (#205, #118). Opening GX010353 (32 s at 200 fps) took several minutes and wrote gigabytes of PNG files; now the project is usable at once and nothing is extracted
 * Added: While a project is open, a small preview video (proxy) of the source is made in the background, with progress in the status bar; frames that are not ready yet show "Preparing preview …". Image sequences get a proxy too. Index and proxy are kept in `~/.cache/slowmoVideo/sources/` and shared by all projects on the same source
-* Changed: Building needs the FFmpeg development libraries ≥ 6.1 (`libavformat-dev`, `libavcodec-dev`, `libavutil-dev`, `libswscale-dev`). Encoding still uses the `ffmpeg` program until 4b
+* Changed: Building needs the FFmpeg development libraries ≥ 6.1 (`libavformat-dev`, `libavcodec-dev`, `libavutil-dev`, `libswscale-dev`)
 * Added: Sources with a variable frame rate are detected; slowmoVideo says once per project that it uses their frames one after the other at the average rate
 * Added: The rotation stored in phone videos is applied
 * Changed: Rendering at original size decodes the frames it needs; frames that fall on a source frame are identical to the frames the `ffmpeg` program decodes
 * Changed: A video that cannot be opened or decoded (damaged, truncated, not a video) gives a message naming the file and the libav error; `render` exits with code 1
 * Added: CI builds and tests also with the oldest supported libraries (Ubuntu 24.04: ffmpeg 6.1, Qt 6.5)
+
+Encoding with libav (spec 004, batch 4b):
+
+* Changed: Videos are encoded with the FFmpeg libraries; slowmoVideo no longer runs the `ffmpeg` program and does not need it on the `PATH` (#205). Rendered frames go straight to the encoder instead of being written as PNG files first
+* Added: Codec presets in the render dialog and `render --codec`: H.264 (default, CRF 18), HEVC (CRF 20), ProRes 422 HQ (10 bit) and FFV1 (lossless). H.264 and HEVC are 4:2:0, so they play everywhere; HEVC in MP4 plays on Apple devices (`hvc1`). Choosing a codec adapts the file extension (.mp4, .mov, .mkv)
+* Added: Expert encoder options on top of a preset (e.g. `crf=16:preset=slow`), in the render dialog and as `render --codec-options`; invalid options are reported with the file and the FFmpeg error before rendering starts
+* Changed: The output frame rate is exact (e.g. 30000/1001), and videos are tagged as BT.709
+* Changed: A stopped or failed render leaves a playable video of the frames rendered so far
+* Changed: Projects store the codec preset and options (`<videoCodec codec="h264" options=""/>`); codec names of older projects (`libx264`, `libx265`, `prores_ks`) are mapped to the presets, others become H.264
+* Removed: The ffmpeg setting in the preferences and the "ffmpeg not found" question on the first start
+* Changed: The AppImage contains the FFmpeg libraries of a shared FFmpeg-Builds build instead of the static `ffmpeg` program; `slowmoVideo` is its only program
 
 Packaging (spec 002):
 

@@ -23,6 +23,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/abstractFlowSource_sV.h"
 
 #include "project/exportVideoRenderTarget.h"
+#include "media/mediaSink_sV.h"
 #include "project/emptyFrameSource_sV.h"
 
 #include <QButtonGroup>
@@ -87,7 +88,12 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->imagesOutputDir->setText(m_project->preferences()->imagesOutputDir());
     ui->imagesFilenamePattern->setText(m_project->preferences()->imagesFilenamePattern());
     ui->videoOutputFile->setText(m_project->preferences()->videoFilename());
-    ui->vcodec->setText(m_project->preferences()->videoCodec());
+    for (MediaSink_sV::Preset preset : MediaSink_sV::presets()) {
+        ui->vcodec->addItem(MediaSink_sV::presetName(preset), MediaSink_sV::presetId(preset));
+    }
+    ui->vcodec->setCurrentIndex(ui->vcodec->findData(
+                                    MediaSink_sV::presetId(MediaSink_sV::presetFromId(m_project->preferences()->videoCodec()))));
+    ui->codecOptions->setText(m_project->preferences()->videoCodecOptions());
 
     m_skipExisting = new QCheckBox(tr("Skip existing frames"), ui->groupImages);
     m_skipExisting->setToolTip(tr("Do not render frames whose image file already exists, e.g. to "
@@ -138,6 +144,8 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     connect(ui->videoOutputFile, SIGNAL(textChanged(QString)), this, SLOT(slotValidate()));
     connect(ui->bImagesBrowseDir, SIGNAL(clicked()), this, SLOT(slotBrowseImagesDir()));
     connect(ui->bBrowseVideoOutputFile, SIGNAL(clicked()), this, SLOT(slotBrowseVideoFile()));
+    connect(ui->vcodec, &QComboBox::currentIndexChanged, this, &RenderingDialog::slotCodecChanged);
+    connect(ui->codecOptions, &QLineEdit::textChanged, this, &RenderingDialog::slotValidate);
 
     // Restore rendering start/end
     int index = ui->cbStartTag->findText(m_project->preferences()->renderStartTag());
@@ -260,7 +268,8 @@ void RenderingDialog::slotSaveSettings()
     m_project->preferences()->imagesFilenamePattern() = imagesFilenamePattern;
     m_project->preferences()->imagesSkipExisting() = m_skipExisting->isChecked();
     m_project->preferences()->videoFilename() = ui->videoOutputFile->text();
-    m_project->preferences()->videoCodec() = ui->vcodec->text();
+    m_project->preferences()->videoCodec() = ui->vcodec->currentData().toString();
+    m_project->preferences()->videoCodecOptions() = ui->codecOptions->text().trimmed();
     m_project->preferences()->renderInterpolationType() = interpolation;
     m_project->preferences()->renderFrameSize() = size;
     m_project->preferences()->renderFPS() = fps;
@@ -298,11 +307,26 @@ bool RenderingDialog::slotValidate()
             ui->imagesOutputDir->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
         }
     } else if (ui->radioVideo->isChecked()) {
-        if (ui->videoOutputFile->text().length() > 0) {
+        const MediaSink_sV::Preset preset = MediaSink_sV::presetFromId(ui->vcodec->currentData().toString());
+        const QString file = ui->videoOutputFile->text();
+        if (file.length() > 0 && MediaSink_sV::fitsContainer(preset, file)) {
             ui->videoOutputFile->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colOk.name()));
+            ui->videoOutputFile->setToolTip(QString());
         } else {
             ok = false;
             ui->videoOutputFile->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
+            ui->videoOutputFile->setToolTip(file.isEmpty() ? QString()
+                                            : tr("This file type cannot hold %1 video; use .%2.")
+                                              .arg(MediaSink_sV::presetName(preset), MediaSink_sV::defaultExtension(preset)));
+        }
+        try {
+            MediaSink_sV::parseOptions(ui->codecOptions->text());
+            ui->codecOptions->setStyleSheet(QString());
+            ui->codecOptions->setToolTip(tr("Encoder options on top of the preset, as key=value:key=value, e.g. crf=16:preset=slow"));
+        } catch (Error_sV &err) {
+            ok = false;
+            ui->codecOptions->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
+            ui->codecOptions->setToolTip(err.message());
         }
     } else {
         Q_ASSERT(false);
@@ -379,6 +403,19 @@ void RenderingDialog::slotBrowseImagesDir()
     if (dialog.exec() == QDialog::Accepted) {
         ui->imagesOutputDir->setText(dialog.selectedFiles().at(0));
     }
+}
+
+void RenderingDialog::slotCodecChanged()
+{
+    // Give the output file an extension whose container holds the codec
+    const MediaSink_sV::Preset preset = MediaSink_sV::presetFromId(ui->vcodec->currentData().toString());
+    const QString file = ui->videoOutputFile->text();
+    if (!file.isEmpty() && !MediaSink_sV::fitsContainer(preset, file)) {
+        const QFileInfo info(file);
+        const QString base = info.suffix().isEmpty() ? file : file.left(file.length() - info.suffix().length() - 1);
+        ui->videoOutputFile->setText(base + "." + MediaSink_sV::defaultExtension(preset));
+    }
+    slotValidate();
 }
 
 void RenderingDialog::slotBrowseVideoFile()

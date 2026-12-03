@@ -26,10 +26,6 @@ private:
     QSettings m_settings;
     QComboBox *m_newSegments; ///< Curve type of new segments (linear or Bézier, #2)
 
-private slots:
-    void slotUpdateFfmpeg();
-    void slotBrowseFfmpeg();
-
 };
 
 #endif // PREFERENCESDIALOG_H

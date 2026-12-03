@@ -63,16 +63,16 @@ set(CMAKE_AUTORCC ON) # not enabled by qt_standard_project_setup
 find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs video)
 message(STATUS "OpenCV ${OpenCV_VERSION}")
 
-# Decoding links the ffmpeg libraries (spec 004); minimum ffmpeg 6.1 (Ubuntu 24.04).
+# Decoding and encoding link the ffmpeg libraries (spec 004); minimum ffmpeg 6.1 (Ubuntu 24.04).
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBAV REQUIRED IMPORTED_TARGET
   libavformat>=60.16 libavcodec>=60.31 libavutil>=58.29 libswscale>=7.5)
 message(STATUS "libavcodec ${LIBAV_libavcodec_VERSION}")
 
-# Encoding still uses the ffmpeg program at runtime (until spec 004, batch 4b).
+# slowmoVideo does not run the ffmpeg program; the unit tests use it to make test clips.
 find_program(FFMPEG_EXECUTABLE ffmpeg)
 if(NOT FFMPEG_EXECUTABLE)
-  message(WARNING "ffmpeg not found. slowmoVideo builds, but needs ffmpeg at runtime.")
+  message(WARNING "ffmpeg program not found; the media unit tests will fail.")
 endif()
 
 

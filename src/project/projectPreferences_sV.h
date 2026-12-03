@@ -36,7 +36,10 @@ public:
     /// The user was told that the source has a variable frame rate (spec 004, R3)
     bool& vfrNoticeShown();
     QString& videoFilename();
+    /// Codec preset: h264, hevc, prores, ffv1 (MediaSink_sV::presetId; spec 004, 4b)
     QString& videoCodec();
+    /// Expert encoder options "key=value:key=value" on top of the preset
+    QString& videoCodecOptions();
 
 
 
@@ -65,6 +68,7 @@ private:
     bool m_vfrNoticeShown;
     QString m_videoFilename;
     QString m_vcodec;
+    QString m_vcodecOptions;
 
 
 

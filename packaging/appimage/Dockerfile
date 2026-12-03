@@ -80,11 +80,13 @@ RUN mkdir -p /opt/tools \
 ENV PATH=/opt/tools:${PATH} \
     APPIMAGE_EXTRACT_AND_RUN=1
 
-# ffmpeg to bundle: static GPL build from FFmpeg-Builds (BtbN), pinned to a monthly autobuild.
-# Its source is linked from usr/share/doc/ffmpeg/SOURCE.md in the AppImage.
+# FFmpeg libraries to link and bundle (spec 004): shared GPL build from FFmpeg-Builds, pinned
+# to a monthly autobuild. Its pkg-config files are relocatable. bin/ffmpeg is only used by the
+# unit tests to make test clips; it is not bundled. The source is linked from
+# usr/share/doc/ffmpeg/SOURCE.md in the AppImage.
 ARG FFMPEG_RELEASE=autobuild-2026-11-30-12-45
-ARG FFMPEG_ARCHIVE=ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1
-ARG FFMPEG_SHA256=3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da
+ARG FFMPEG_ARCHIVE=ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-shared-8.1
+ARG FFMPEG_SHA256=e74164b65c9ea1487ace76af2c1ff7b3b1476bd4d62bd584b0fd986e0a8f3222
 RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
         "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/${FFMPEG_RELEASE}/${FFMPEG_ARCHIVE}.tar.xz" \
     && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
@@ -92,6 +94,8 @@ RUN curl -fsSL -o /tmp/ffmpeg.tar.xz \
     && tar -xJf /tmp/ffmpeg.tar.xz -C /opt/ffmpeg --strip-components=1 \
     && rm /tmp/ffmpeg.tar.xz \
     && printf '%s\n' "${FFMPEG_RELEASE}" "${FFMPEG_ARCHIVE}" > /opt/ffmpeg/BUILD_INFO
+ENV PKG_CONFIG_PATH=/opt/ffmpeg/lib/pkgconfig \
+    PATH=/opt/ffmpeg/bin:${PATH}
 
 # The build script comes from the mounted source tree, so it matches the version being built.
 CMD ["/bin/bash", "/src/packaging/appimage/build-appimage.sh"]

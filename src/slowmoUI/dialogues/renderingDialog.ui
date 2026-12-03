@@ -669,7 +669,7 @@
           <item>
            <widget class="QLabel" name="label_7">
             <property name="text">
-             <string>Videos will be encoded with ffmpeg. If additional arguments are left empty, defaults will be used. The video format is determined by ffmpeg according to the file suffix.</string>
+             <string>The file extension selects the container (.mp4, .mov, .mkv).</string>
             </property>
             <property name="wordWrap">
              <bool>true</bool>
@@ -695,27 +695,31 @@
               </property>
              </widget>
             </item>
-            <item row="1" column="0" colspan="3">
-             <widget class="QGroupBox" name="groupBox">
-              <property name="title">
-               <string>Optional arguments</string>
+            <item row="1" column="0">
+             <widget class="QLabel" name="lblCodec">
+              <property name="text">
+               <string>Codec</string>
               </property>
-              <layout class="QVBoxLayout" name="verticalLayout_4">
-               <item>
-                <layout class="QGridLayout" name="gridLayout_3">
-                 <item row="0" column="0">
-                  <widget class="QLabel" name="label_5">
-                   <property name="text">
-                    <string notr="true">vcodec</string>
-                   </property>
-                  </widget>
-                 </item>
-                 <item row="0" column="1">
-                  <widget class="QLineEdit" name="vcodec"/>
-                 </item>
-                </layout>
-               </item>
-              </layout>
+             </widget>
+            </item>
+            <item row="1" column="1" colspan="2">
+             <widget class="QComboBox" name="vcodec"/>
+            </item>
+            <item row="2" column="0">
+             <widget class="QLabel" name="lblCodecOptions">
+              <property name="text">
+               <string>Expert options</string>
+              </property>
+             </widget>
+            </item>
+            <item row="2" column="1" colspan="2">
+             <widget class="QLineEdit" name="codecOptions">
+              <property name="toolTip">
+               <string>Encoder options on top of the preset, as key=value:key=value, e.g. crf=16:preset=slow</string>
+              </property>
+              <property name="placeholderText">
+               <string>e.g. crf=16:preset=slow</string>
+              </property>
              </widget>
             </item>
            </layout>
@@ -796,6 +800,7 @@
   <tabstop>videoOutputFile</tabstop>
   <tabstop>bBrowseVideoOutputFile</tabstop>
   <tabstop>vcodec</tabstop>
+  <tabstop>codecOptions</tabstop>
   <tabstop>bAbort</tabstop>
   <tabstop>bOk</tabstop>
  </tabstops>

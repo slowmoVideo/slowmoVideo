@@ -54,7 +54,6 @@ public:
     void setTimeRange(qreal start, qreal end);
     void setTimeRange(QString start, QString end);
 
-    QDir getRenderDirectory();
 
     qreal timeStart() const { return m_timeStart; }
     qreal timeEnd() const { return m_timeEnd; }

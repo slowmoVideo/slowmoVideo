@@ -54,6 +54,7 @@ private:
 private slots:
     void slotBrowseImagesDir();
     void slotBrowseVideoFile();
+    void slotCodecChanged();
     void slotUpdateRenderTarget();
 
     void slotSectionModeChanged();

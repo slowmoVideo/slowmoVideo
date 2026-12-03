@@ -118,6 +118,7 @@ RenderTask_sV *RenderTask_sV::fromProjectPreferences(Project_sV *project) noexce
         exportVideoRenderTarget *renderTarget = new exportVideoRenderTarget(task);
         renderTarget->setTargetFile(prefs->videoFilename());
         renderTarget->setVcodec(prefs->videoCodec());
+        renderTarget->setCodecOptions(prefs->videoCodecOptions());
         task->setRenderTarget(renderTarget);
     }
     return task;
@@ -230,15 +231,6 @@ QSize RenderTask_sV::resolution()
     return const_cast<Project_sV*>(m_project)->frameSource()->frameAt(0, m_prefs.size).size();
 }
 
-/*
- * return a suitable dir for rendered frame
- */
-QDir RenderTask_sV::getRenderDirectory() {
-    // Project tier of the cache, so that projects in one folder do not share it (#189).
-    // Created by the render target when it starts.
-    return m_project->projectCacheDir("render");
-}
-
 #pragma mark - 
 #pragma mark rendering
 
@@ -347,8 +339,6 @@ void RenderTask_sV::slotContinueRendering()
     } /* while */
 
     if (failure.isEmpty() && !stoppedByUser) {
-        qDebug() << "Rendering : exporting";
-        updateMessage(tr("Rendering : exporting"));
         try {
             m_renderTarget->closeRenderTarget();
         } catch (Error_sV &err) {

@@ -6,7 +6,8 @@
 #   OUT    output directory for the AppImage (default /out)
 #   BUILD  build directory (default /tmp/build)
 #
-# Needs QT_DIR, linuxdeploy, linuxdeploy-plugin-qt, appimagetool and /opt/ffmpeg (see the Dockerfile).
+# Needs QT_DIR, linuxdeploy, linuxdeploy-plugin-qt, appimagetool and the shared FFmpeg build in
+# /opt/ffmpeg (see the Dockerfile).
 
 set -euo pipefail
 
@@ -42,7 +43,8 @@ DESTDIR="$APPDIR" cmake --install "$BUILD"
 
 # Bundle libraries and Qt plugins
 export QMAKE="$QT_DIR/bin/qmake"
-export LD_LIBRARY_PATH="$QT_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# linuxdeploy finds the FFmpeg libraries through LD_LIBRARY_PATH
+export LD_LIBRARY_PATH="$QT_DIR/lib:$FFMPEG_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # On linuxdeploy's excludelist, but missing on minimal systems (e.g. a Debian 13 container),
 # and needed by bundled libraries (Kerberos via Qt Network, libgcrypt via D-Bus/libsystemd).
 # --library deploys them anyway.
@@ -59,9 +61,7 @@ linuxdeploy-x86_64.AppImage \
     --custom-apprun "$SRC/packaging/appimage/AppRun" \
     --plugin qt
 
-# Bundled ffmpeg: added after linuxdeploy, which must not touch the static binaries.
-# slowmoVideo finds it next to its own executable (AvconvInfo::ffmpegExecutable).
-install -m 755 "$FFMPEG_DIR/bin/ffmpeg" "$APPDIR/usr/bin/"
+# Source and licence of the bundled FFmpeg libraries (GPL, because of x264 and x265)
 FFMPEG_DOC="$APPDIR/usr/share/doc/ffmpeg"
 mkdir -p "$FFMPEG_DOC"
 install -m 644 "$FFMPEG_DIR/LICENSE.txt" "$FFMPEG_DOC/LICENSE.txt"
@@ -69,22 +69,21 @@ install -m 644 "$FFMPEG_DIR/LICENSE.txt" "$FFMPEG_DOC/LICENSE.txt"
     read -r FFMPEG_RELEASE
     read -r FFMPEG_ARCHIVE
 } < "$FFMPEG_DIR/BUILD_INFO"
-FFMPEG_VERSION=$("$APPDIR/usr/bin/ffmpeg" -hide_banner -version | head -n 1 | cut -d ' ' -f 3)
+FFMPEG_VERSION=$(sed -n 's/^ffmpeg-\(n[^-]*-[0-9]*-g[0-9a-f]*\)-.*/\1/p' <<< "$FFMPEG_ARCHIVE")
 FFMPEG_COMMIT=$(sed -n 's/^ffmpeg-n[^-]*-[0-9]*-g\([0-9a-f]*\)-.*/\1/p' <<< "$FFMPEG_ARCHIVE")
 cat > "$FFMPEG_DOC/SOURCE.md" <<EOF
-# ffmpeg in this AppImage
+# FFmpeg in this AppImage
 
-This AppImage contains \`ffmpeg\` from FFmpeg-Builds, licensed under the
-GNU General Public License version 3 (see LICENSE.txt).
+This AppImage contains the FFmpeg libraries (libavcodec, libavformat, libavutil, libswscale,
+libswresample) from FFmpeg-Builds, licensed under the GNU General Public License version 3
+(see LICENSE.txt). slowmoVideo links them to read and write videos.
 
-- Version: $FFMPEG_VERSION
+- Version: ${FFMPEG_VERSION:-unknown}
 - Build: $FFMPEG_ARCHIVE
 - Binaries: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/$FFMPEG_RELEASE
 - FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/${FFMPEG_COMMIT:-master}
 - Build scripts of this build, with the versions of all included libraries (x264, x265, …):
   https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/$FFMPEG_RELEASE
-
-slowmoVideo uses this ffmpeg unless another one is selected in the preferences.
 EOF
 
 # Create the AppImage

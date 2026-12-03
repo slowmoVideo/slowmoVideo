@@ -10,14 +10,15 @@ For the last changes, see the [Changelog](CHANGELOG.md).
 
 slowmoVideo uses CMake for building.
 
-slowmoVideo needs Qt ≥ 6.5, OpenCV 4, CMake ≥ 3.25,
-and the `ffmpeg` program at runtime.
+slowmoVideo needs Qt ≥ 6.5, OpenCV 4, CMake ≥ 3.25 and the FFmpeg libraries ≥ 6.1
+(libavformat, libavcodec, libavutil, libswscale). The `ffmpeg` program is only used by
+the unit tests to make test clips.
 
 Packages on Ubuntu 26.04:
 
     build-essential cmake ninja-build git pkg-config
     qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libgl-dev
-    libopencv-dev ffmpeg
+    libopencv-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev ffmpeg
 
 ### Building for Linux
 
@@ -39,7 +40,7 @@ build/src/slowmoUI/slowmoVideo
 The AppImage is built in a Docker container based on Ubuntu 24.04, so it runs on
 distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+).
 The image contains Qt from the official binaries, linuxdeploy, appimagetool and the
-ffmpeg build that is bundled. See [`packaging/appimage`](packaging/appimage).
+FFmpeg libraries that are bundled. See [`packaging/appimage`](packaging/appimage).
 
 ```bash
 git submodule update --init
@@ -52,11 +53,10 @@ docker run --rm --user "$(id -u):$(id -g)" \
 GitHub Actions builds the AppImage for every `v*` tag and on demand
 (workflow *AppImage*).
 
-**ffmpeg:** the AppImage contains a static GPL build of ffmpeg from
-[FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds), which slowmoVideo uses
-unless another ffmpeg is selected in the preferences. Its version and links to its
-source are in `usr/share/doc/ffmpeg/SOURCE.md` inside the AppImage. Outside the AppImage,
-slowmoVideo uses `ffmpeg` from the `PATH`.
+**FFmpeg:** the AppImage contains the FFmpeg libraries of a shared GPL build from
+[FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds) (with x264 and x265).
+Its version and links to its source are in `usr/share/doc/ffmpeg/SOURCE.md` inside the
+AppImage.
 
 slowmoVideo is also available on [Flathub](https://flathub.org/apps/net.granjow.slowmovideo).
 

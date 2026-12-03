@@ -70,9 +70,8 @@ bool& ProjectPreferences_sV::vfrNoticeShown() { return m_vfrNoticeShown; }
 QString& ProjectPreferences_sV::imagesOutputDir() { return m_imagesOutputDir; }
 QString& ProjectPreferences_sV::imagesFilenamePattern() { return m_imagesFilenamePattern; }
 
-QString& ProjectPreferences_sV::videoFilename() { 
-qDebug() << "filename is : " << m_videoFilename;
-return m_videoFilename; }
+QString& ProjectPreferences_sV::videoFilename() { return m_videoFilename; }
 QString& ProjectPreferences_sV::videoCodec() { return m_vcodec; }
+QString& ProjectPreferences_sV::videoCodecOptions() { return m_vcodecOptions; }
 
 

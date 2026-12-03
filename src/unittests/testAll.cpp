@@ -7,16 +7,20 @@
 #include "testShutterFunction_sV.h"
 #include "testProject_sV.h"
 #include "testNodeList_sV.h"
-#include "testAvconvInfo_sV.h"
+#include "testMediaSink_sV.h"
 #include "testCacheLocation_sV.h"
 #include "testMediaSource_sV.h"
 
 #include <QtTest/QtTest>
 #include <QCoreApplication>
+#include <QStandardPaths>
 
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
+    // Caches and settings in ~/.qttest instead of the user's (QTest does not do this when
+    // several test objects run from one main)
+    QStandardPaths::setTestModeEnabled(true);
     int status = 0;
 
     TestFlowRW_sV flowRW;
@@ -46,8 +50,8 @@ int main(int argc, char *argv[])
     TestNodeList_sV nodes;
     status |= QTest::qExec(&nodes);
 
-    TestAvconvInfo_sV avconvInfo;
-    status |= QTest::qExec(&avconvInfo);
+    TestMediaSink_sV mediaSink;
+    status |= QTest::qExec(&mediaSink);
 
     TestCacheLocation_sV cacheLocation;
     status |= QTest::qExec(&cacheLocation);

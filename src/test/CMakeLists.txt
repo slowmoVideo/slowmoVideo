@@ -13,7 +13,4 @@ target_link_libraries(Test sVproj ${EXTERNAL_LIBS})
 #message(STATUS "Additional libraries: ${ADDITIONAL_LIBS}")
 #target_link_libraries(encodeFramesTest sVencode  ${EXTERNAL_LIBS})
 
-add_executable(AvconvInfo testAvconvInfo.cpp)
-target_link_libraries(AvconvInfo sVinfo ${EXTERNAL_LIBS})
-
 install(TARGETS Test DESTINATION bin)

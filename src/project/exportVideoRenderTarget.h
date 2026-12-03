@@ -8,21 +8,19 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
-/*
- * Renders frames to images and encodes them with ffmpeg
- */
 #ifndef EXPORTVIDEORENDERTARGET_SV_H
 #define EXPORTVIDEORENDERTARGET_SV_H
 
 #include "abstractRenderTarget_sV.h"
 
-#include <QtCore/QDir>
+#include <QtCore/QString>
 
-class VideoWriter;
+#include <memory>
+
+class MediaSink_sV;
 class RenderTask_sV;
 
-/// Produces videos from frames.
-// store temporary frame on disk (png) then export with ffmpeg
+/// Encodes the rendered frames to a video file with libavcodec (MediaSink_sV, spec 004).
 class exportVideoRenderTarget : public AbstractRenderTarget_sV
 {
 public:
@@ -30,32 +28,26 @@ public:
     exportVideoRenderTarget(RenderTask_sV *parentRenderTask);
     virtual ~exportVideoRenderTarget();
 
-    /// Throws an error if the output directory cannot be created or written to.
+    /// Creates the output folder and opens the encoder. Throws Error_sV.
     void openRenderTarget() noexcept(false);
 
     void setTargetFile(const QString& filename);
-    /// Set a custom video codec
+    /// Codec preset id (MediaSink_sV::presetId) or an encoder name from older projects
     void setVcodec(const QString& codec);
+    /// Expert encoder options, "key=value:key=value"
+    void setCodecOptions(const QString& options);
 
+    /// Finishes the video file. Throws Error_sV.
     void closeRenderTarget() noexcept(false);
 
-		
 public slots:
     void slotConsumeFrame(const QImage &image, const int frameNumber);
 
 private:
     QString m_filename;
     QString m_vcodec;
-    VideoWriter* writer;
-
-    int m_width;
-    int m_height;
-    int first; // first frame to be written
-    int m_framesWritten;
-	
-    // png temp
-    QDir m_targetDir;
-    QString m_filenamePattern;
+    QString m_codecOptions;
+    std::unique_ptr<MediaSink_sV> m_sink;
 };
 
 #endif // EXPORTVIDEORENDERTARGET_SV_H

@@ -35,7 +35,7 @@ Project_sV *load(const QString &filename)
 
 void TestCacheLocation_sV::initTestCase()
 {
-    // QTest enables the test mode of QStandardPaths: the cache root is in ~/.qttest, not in ~/.cache
+    // testAll.cpp enables the test mode of QStandardPaths: the cache root is in ~/.qttest, not in ~/.cache
     QVERIFY(QStandardPaths::isTestModeEnabled());
 }
 

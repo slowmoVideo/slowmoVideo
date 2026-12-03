@@ -45,7 +45,6 @@ the Free Software Foundation, either version 3 of the License, or
 #include "aboutDialog.h"
 
 #include "lib/defs_sV.hpp"
-#include "lib/avconvInfo_sV.h"
 #include "project/renderTask_sV.h"
 #include "project/xmlProjectRW_sV.h"
 #include "project/abstractFrameSource_sV.h"
@@ -105,21 +104,6 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     restoreGeometry(settings.value("mainwindow/geometry").toByteArray());
     restoreState(settings.value("mainwindow/windowState").toByteArray());
     
-    {
-        // Use the configured, bundled or PATH ffmpeg (see AvconvInfo::ffmpegExecutable)
-        // and only ask the user if none of them works.
-        AvconvInfo ffmpegInfo;
-        if (!ffmpegInfo.locate()) {
-            qDebug() << "need to find ffmpeg";
-            QMessageBox::information(this, tr("ffmpeg not found"),
-                                     tr("slowmoVideo needs ffmpeg to read and write videos, "
-                                        "but could not find it. Please select the ffmpeg program "
-                                        "in the preferences."));
-            PreferencesDialog dialog;
-            dialog.exec();
-        }
-    }
-
     if (!projectPath.isEmpty()) {
         loadProject(projectPath);
     }

@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "renderCommand.h"
 
+#include "media/mediaSink_sV.h"
 #include "project/project_sV.h"
 #include "project/projectPreferences_sV.h"
 #include "project/xmlProjectRW_sV.h"
@@ -142,7 +143,9 @@ int render(const QStringList &arguments)
     parser.addPositionalArgument("project", QObject::tr("Project file (.sVproj)"), "[<project>]");
 
     QCommandLineOption optVideo("video", QObject::tr("Render to this video file."), "file");
-    QCommandLineOption optCodec("codec", QObject::tr("ffmpeg video codec for --video, e.g. libx264 (default: from the file extension)."), "codec");
+    QCommandLineOption optCodec("codec", QObject::tr("Video codec: h264, hevc, prores or ffv1 (default: from the project, else h264)."), "codec");
+    QCommandLineOption optCodecOptions("codec-options", QObject::tr(
+        "Encoder options on top of the codec preset, e.g. crf=16:preset=slow."), "options");
     QCommandLineOption optImages("images", QObject::tr("Render an image sequence into this folder."), "folder");
     QCommandLineOption optPattern("pattern", QObject::tr("File name of the images, %1 is the frame number (default: rendered-%1.png)."), "pattern");
     QCommandLineOption optSkip("skip-existing", QObject::tr("Images: keep frames that exist and render only the missing ones."));
@@ -157,7 +160,7 @@ int render(const QStringList &arguments)
     QCommandLineOption optInput("input", QObject::tr("Without a project: the video to slow down."), "video");
     QCommandLineOption optSpeed("speed", QObject::tr("With --input: playback speed, e.g. 0.25 for 4× slower (default: 0.5)."), "factor");
     QCommandLineOption optVerbose("verbose", QObject::tr("Show debug output."));
-    parser.addOptions({ optVideo, optCodec, optImages, optPattern, optSkip, optFps, optSize,
+    parser.addOptions({ optVideo, optCodec, optCodecOptions, optImages, optPattern, optSkip, optFps, optSize,
                         optInterpolation, optMotionBlur, optStart, optEnd, optInput, optSpeed,
                         optVerbose });
 
@@ -183,6 +186,20 @@ int render(const QStringList &arguments)
     }
     if (parser.isSet(optVideo) && parser.isSet(optImages)) {
         throw Usage(QObject::tr("--video and --images cannot be used together."));
+    }
+    if (parser.isSet(optCodec)) {
+        bool known;
+        MediaSink_sV::presetFromId(parser.value(optCodec), &known);
+        if (!known) {
+            throw Usage(QObject::tr("Unknown codec %1; use h264, hevc, prores or ffv1.").arg(parser.value(optCodec)));
+        }
+    }
+    if (parser.isSet(optCodecOptions)) {
+        try {
+            MediaSink_sV::parseOptions(parser.value(optCodecOptions));
+        } catch (Error_sV &err) {
+            throw Usage(err.message());
+        }
     }
     if (parser.isSet(optSpeed) && !parser.isSet(optInput)) {
         throw Usage(QObject::tr("--speed is only used with --input; the project's curve defines the speed."));
@@ -234,9 +251,12 @@ int render(const QStringList &arguments)
     if (parser.isSet(optVideo)) {
         prefs->renderTarget() = "video";
         prefs->videoFilename() = QFileInfo(parser.value(optVideo)).absoluteFilePath();
-        prefs->videoCodec() = parser.value(optCodec);
-    } else if (parser.isSet(optCodec)) {
-        prefs->videoCodec() = parser.value(optCodec);
+    }
+    if (parser.isSet(optCodec)) {
+        prefs->videoCodec() = MediaSink_sV::presetId(MediaSink_sV::presetFromId(parser.value(optCodec)));
+    }
+    if (parser.isSet(optCodecOptions)) {
+        prefs->videoCodecOptions() = parser.value(optCodecOptions);
     }
     if (parser.isSet(optImages)) {
         prefs->renderTarget() = "images";

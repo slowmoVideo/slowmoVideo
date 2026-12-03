@@ -2,9 +2,6 @@
 #include "ui_preferencesDialog.h"
 
 #include "lib/defs_sV.hpp"
-#include "lib/avconvInfo_sV.h"
-#include <QtCore/QProcess>
-#include <QFileDialog>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -15,11 +12,6 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     ui(new Ui::PreferencesDialog)
 {
     ui->setupUi(this);
-    // Empty means automatic: bundled ffmpeg, then ffmpeg from the PATH.
-    const QString ffmpegSetting = m_settings.value("binaries/ffmpeg").toString();
-    ui->ffmpeg->setText(ffmpegSetting.contains('/') ? ffmpegSetting : QString());
-    ui->ffmpeg->setPlaceholderText(tr("Automatic: %1").arg(AvconvInfo::ffmpegExecutable()));
-
 #if 0
     // TODO: remove
     // state of threading
@@ -47,7 +39,6 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
 
     connect(ui->bOk, SIGNAL(clicked()), this, SLOT(accept()));
     connect(ui->bCancel, SIGNAL(clicked()), this, SLOT(reject()));
-    connect(ui->bFFmpeg, SIGNAL(clicked()), this, SLOT(slotBrowseFfmpeg()));
 
 }
 
@@ -58,35 +49,11 @@ PreferencesDialog::~PreferencesDialog()
 
 void PreferencesDialog::accept()
 {
-    // ffmpeg location
-    if (ui->ffmpeg->text().trimmed().isEmpty()) {
-        m_settings.remove("binaries/ffmpeg");
-    } else if (AvconvInfo::testAvconvExecutable(ui->ffmpeg->text())) {
-        m_settings.setValue("binaries/ffmpeg", ui->ffmpeg->text());
-    } else {
-        qDebug() << "Not a valid ffmpeg/avconv executable: " << ui->ffmpeg->text();
-    }
-
+    // The ffmpeg program is no longer used (spec 004, 4b)
+    m_settings.remove("binaries/ffmpeg");
     m_settings.setValue("canvas/newSegmentsBezier", m_newSegments->currentIndex() == 1);
 
     // Store the values right now
     m_settings.sync();
     QDialog::accept();
-}
-
-void PreferencesDialog::slotUpdateFfmpeg()
-{
-    m_settings.setValue("binaries/ffmpeg", ui->ffmpeg->text());
-}
-
-void PreferencesDialog::slotBrowseFfmpeg()
-{
-    QFileDialog dialog;
-    dialog.setAcceptMode(QFileDialog::AcceptOpen);
-    dialog.setFileMode(QFileDialog::ExistingFile);
-    dialog.setDirectory(QFileInfo(ui->ffmpeg->text()).absolutePath());
-    if (dialog.exec() == QDialog::Accepted) {
-        ui->ffmpeg->setText(dialog.selectedFiles().at(0));
-        //slotValidateFffmpegBinary();
-    }
 }

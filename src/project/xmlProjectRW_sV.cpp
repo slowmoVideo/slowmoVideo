@@ -121,6 +121,7 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     imagesFilenamePattern.setAttribute("pattern", pr->imagesFilenamePattern());
     videoFilename.setAttribute("file", pr->videoFilename());
     videoCodec.setAttribute("codec", pr->videoCodec());
+    videoCodec.setAttribute("options", pr->videoCodecOptions());
     prevTagAxis.setAttribute("axis", QVariant(pr->lastSelectedTagAxis()).toString());
     viewport_t0.setAttribute("x", pr->viewport_t0().x());
     viewport_t0.setAttribute("y", pr->viewport_t0().y());
@@ -574,6 +575,7 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 xml.skipCurrentElement();
                             } else if (xml.name() == "videoCodec") {
                                 pr->videoCodec() = xml.attributes().value("codec").toString();
+                                pr->videoCodecOptions() = xml.attributes().value("options").toString();
                                 xml.skipCurrentElement();
 
                             } else if (xml.name() == "flowV3dLambda") {
