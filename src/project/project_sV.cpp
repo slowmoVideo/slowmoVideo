@@ -20,7 +20,6 @@ the Free Software Foundation, either version 3 of the License, or
 #include "shutterFunction_sV.h"
 #include "shutterFunctionList_sV.h"
 #include "../lib/shutter_sV.h"
-#include "../lib/interpolate_sV.h"
 #include "flowRW_sV.h"
 #include "flowField_sV.h"
 #include "cacheLocation_sV.h"

@@ -111,7 +111,7 @@ int XmlProjectRW_sV::saveProject(Project_sV *project, QString filename) noexcept
     renderStartTime.setAttribute("time", pr->renderStartTime());
     renderEndTime.setAttribute("time", pr->renderEndTime());
     renderFrameSize.setAttribute("size", pr->renderFrameSize());
-    renderInterpolation.setAttribute("type", pr->renderInterpolationType());
+    renderInterpolation.setAttribute("type", interpolationName(pr->renderInterpolationType()));
     renderMotionblur.setAttribute("type", pr->renderMotionblurType());
     renderFPS.setAttribute("fps", pr->renderFPS().toString());
     renderSlowmoSamples.setAttribute("number", project->motionBlur()->slowmoSamples());
@@ -537,7 +537,17 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 pr->renderFrameSize() = (FrameSize) xml.attributes().value("size").toString().toInt();
                                 xml.skipCurrentElement();
                             } else if (xml.name() == "renderInterpolationType") {
-                                pr->renderInterpolationType() = (InterpolationType) xml.attributes().value("type").toString().toInt();
+                                // Names since 2.9, numbers of the old modes before (spec 006, 6a)
+                                const QString type = xml.attributes().value("type").toString();
+                                bool isNumber = false;
+                                const int legacy = type.toInt(&isNumber);
+                                bool known = true;
+                                pr->renderInterpolationType() = isNumber ? interpolationFromLegacy(legacy)
+                                                                         : interpolationFromName(type, &known);
+                                if (!known) {
+                                    qWarning() << "Unknown interpolation" << type << "in the project file, using"
+                                               << interpolationName(pr->renderInterpolationType());
+                                }
                                 xml.skipCurrentElement();
                             } else if (xml.name() == "renderMotionblurType") {
                                 pr->renderMotionblurType() = (MotionblurType) xml.attributes().value("type").toString().toInt();

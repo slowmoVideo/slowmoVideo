@@ -30,7 +30,7 @@ add_library(sVproj STATIC
   exportVideoRenderTarget.cpp
 )
 target_link_libraries(sVproj PUBLIC
-  sV sVflow sVmedia
+  sV sVflow sVmedia sVinterp
   Qt6::Core Qt6::Gui Qt6::Xml Qt6::Qml Qt6::Concurrent
   ${OpenCV_LIBS}
 )

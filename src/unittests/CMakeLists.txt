@@ -11,6 +11,7 @@ add_executable(UnitTests
   testMediaSink_sV.cpp
   testCacheLocation_sV.cpp
   testCache_sV.cpp
+  testInterpolation_sV.cpp
   testMediaSource_sV.cpp
   testAll.cpp
 )

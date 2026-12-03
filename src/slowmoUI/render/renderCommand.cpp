@@ -96,21 +96,12 @@ struct Usage : Error_sV {
 
 InterpolationType parseInterpolation(const QString &name)
 {
-    static const QList<QPair<QString, InterpolationType>> names {
-        {"forward-fast", InterpolationType_Forward},
-        {"forward", InterpolationType_ForwardNew},
-        {"twoway-fast", InterpolationType_Twoway},
-        {"twoway", InterpolationType_TwowayNew},
-        {"bezier", InterpolationType_Bezier},
-        {"blend", InterpolationType_None},
-        {"nearest", InterpolationType_Nearest},
-    };
-    QStringList valid;
-    for (const auto &p : names) {
-        if (p.first == name) { return p.second; }
-        valid << p.first;
+    bool ok = false;
+    const InterpolationType type = interpolationFromName(name, &ok);
+    if (!ok) {
+        throw Usage(QObject::tr("Unknown interpolation \"%1\"; use one of: fast, blend, nearest").arg(name));
     }
-    throw Usage(QObject::tr("Unknown interpolation \"%1\"; use one of: %2").arg(name, valid.join(", ")));
+    return type;
 }
 
 MotionblurType parseMotionBlur(const QString &name)
@@ -152,7 +143,7 @@ int render(const QStringList &arguments)
     QCommandLineOption optFps("fps", QObject::tr("Output frame rate, e.g. 25, 29.97 or 30000/1001."), "fps");
     QCommandLineOption optSize("size", QObject::tr("Frame size: original or small."), "size");
     QCommandLineOption optInterpolation("interpolation", QObject::tr(
-        "Interpolation: twoway, twoway-fast, forward, forward-fast, bezier, blend, nearest."), "type");
+        "Interpolation: fast (optical flow), blend or nearest."), "type");
     QCommandLineOption optMotionBlur("motion-blur", QObject::tr("Motion blur: stack, convolve or nearest."), "type");
     QCommandLineOption optStart("start", QObject::tr(
         "Start of the rendered section: t:<seconds>, f:<frame>, p:<percent>%, l:<tag>, :start, :end."), "time");

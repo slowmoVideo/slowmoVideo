@@ -10,6 +10,7 @@
 #include "testMediaSink_sV.h"
 #include "testCacheLocation_sV.h"
 #include "testCache_sV.h"
+#include "testInterpolation_sV.h"
 #include "testMediaSource_sV.h"
 
 #include <QtTest/QtTest>
@@ -59,6 +60,9 @@ int main(int argc, char *argv[])
 
     TestCache_sV cache;
     status |= QTest::qExec(&cache);
+
+    TestInterpolation_sV interpolation;
+    status |= QTest::qExec(&interpolation);
 
     TestMediaSource_sV media;
     status |= QTest::qExec(&media);

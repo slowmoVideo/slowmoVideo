@@ -108,6 +108,13 @@ Cache budgets and edited flow (spec 005, batch 5b):
 * Fixed: A damaged or truncated flow file no longer stops rendering; slowmoVideo reports it with its frame pair, renames it to `.damaged` and uses the computed flow (#176)
 * Changed: The H.264 preset uses 8 encoder threads; on many cores x264's default used about 1 GB more memory without rendering faster. `threads=…` in the encoder options overrides it
 
+New interpolation core (spec 006, batch 6a):
+
+* Changed: Three interpolation modes instead of seven: **Fast (optical flow)**, **Blend** and **Nearest frame**. Fast warps both frames along the optical flow (DIS) with OpenCV in floating point instead of pixel by pixel; rendering at 1080p with 8 output frames per source frame pair is 5.4× faster (3.5 → 18.6 frames/s on 16 cores). When each output frame needs a new frame pair (e.g. 12.5 % of 200 fps footage at 30 fps), computing the flow dominates and rendering is 2.4× faster
+* Removed: the Forward, Forward (accurate), Two-way (fast), Two-way (accurate) and Bézier modes. Projects that use them render with Fast, "Linear" with Blend; project files store the mode by name (version 2.9)
+* Changed: `render --interpolation` takes `fast`, `blend` or `nearest` (breaking)
+* Changed: The interpolation code is a library without Qt (`src/interpolation`), for use in other programs later (#173)
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

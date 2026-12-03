@@ -94,22 +94,54 @@ QString toString(const TagAxis axis)
 QString toString(const InterpolationType &interpolation)
 {
     switch (interpolation) {
-    case InterpolationType_Forward:
-        return QObject::tr("Forward interpolation (fast)");
-    case InterpolationType_ForwardNew:
-        return QObject::tr("Forward interpolation (accurate)");
-    case InterpolationType_Twoway:
-        return QObject::tr("Two-way interpolation (fast)");
-    case InterpolationType_TwowayNew:
-        return QObject::tr("Two-way interpolation (accurate)");
-    case InterpolationType_Bezier:
-        return QObject::tr("Bézier interpolation");
-    case InterpolationType_None:
-        return QObject::tr("Linear interpolation");
+    case InterpolationType_Fast:
+        return QObject::tr("Fast (optical flow)");
+    case InterpolationType_Blend:
+        return QObject::tr("Blend");
     case InterpolationType_Nearest:
-        return QObject::tr("Nearest Frame interpolation");
+        return QObject::tr("Nearest frame");
+    }
+    return QObject::tr("Unknown interpolation");
+}
+
+QString interpolationName(InterpolationType interpolation)
+{
+    switch (interpolation) {
+    case InterpolationType_Fast:
+        return "fast";
+    case InterpolationType_Blend:
+        return "blend";
+    case InterpolationType_Nearest:
+        return "nearest";
+    }
+    return "fast";
+}
+
+InterpolationType interpolationFromName(const QString &name, bool *ok)
+{
+    if (ok != nullptr) {
+        *ok = true;
+    }
+    for (InterpolationType type : { InterpolationType_Fast, InterpolationType_Blend, InterpolationType_Nearest }) {
+        if (name == interpolationName(type)) {
+            return type;
+        }
+    }
+    if (ok != nullptr) {
+        *ok = false;
+    }
+    return InterpolationType_Fast;
+}
+
+InterpolationType interpolationFromLegacy(int type)
+{
+    switch (type) {
+    case 30:
+        return InterpolationType_Blend;
+    case 40:
+        return InterpolationType_Nearest;
     default:
-        return QObject::tr("Unknown interpolation");
+        return InterpolationType_Fast;
     }
 }
 

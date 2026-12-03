@@ -12,7 +12,6 @@ add_library(sV STATIC
   vector_sV.cpp
   shutter_sV.cpp
   intMatrix_sV.cpp
-  interpolate_sV.cpp
   bezierTools_sV.cpp
   sourceField_sV.cpp
 )

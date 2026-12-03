@@ -337,7 +337,7 @@
          <item>
           <widget class="QLabel" name="label_13">
            <property name="text">
-            <string>For two frames A and B, the two-way interpolations calculate both the flows A→B and B→A, which leads to smoother transitions between them. Forward interpolations only calculate A→B; Twice as fast, but usually less smooth.</string>
+            <string>Fast computes the optical flow between two source frames (both ways) and moves the pixels along it; this is the slow motion. Blend cross-fades the two frames, Nearest takes the nearer one: both are quick previews.</string>
            </property>
            <property name="wordWrap">
             <bool>true</bool>
