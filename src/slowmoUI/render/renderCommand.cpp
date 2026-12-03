@@ -179,11 +179,10 @@ int render(const QStringList &arguments)
     QCommandLineOption optEnd("end", QObject::tr("End of the rendered section, like --start."), "time");
     QCommandLineOption optInput("input", QObject::tr("Without a project: the video to slow down."), "video");
     QCommandLineOption optSpeed("speed", QObject::tr("With --input: playback speed, e.g. 0.25 for 4× slower (default: 0.5)."), "factor");
-    QCommandLineOption optLambda("v3d-lambda", QObject::tr("Lambda for the V3D flow builder."), "lambda");
     QCommandLineOption optVerbose("verbose", QObject::tr("Show debug output."));
     parser.addOptions({ optVideo, optCodec, optImages, optPattern, optSkip, optFps, optSize,
                         optInterpolation, optMotionBlur, optStart, optEnd, optInput, optSpeed,
-                        optLambda, optVerbose });
+                        optVerbose });
 
     // Before parsing: Error_sV logs its message with qDebug
     verbose = arguments.contains("--verbose");
@@ -299,11 +298,6 @@ int render(const QStringList &arguments)
         prefs->renderStartTime() = parser.isSet(optStart) ? parser.value(optStart) : ":start";
         prefs->renderEndTime() = parser.isSet(optEnd) ? parser.value(optEnd) : ":end";
     }
-    if (parser.isSet(optLambda)) {
-        prefs->flowV3DLambda() = parseNumber("v3d-lambda", parser.value(optLambda));
-        project->flowSource()->setLambda(prefs->flowV3DLambda());
-    }
-
     QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project));
 
     if (prefs->renderTarget() != "images") {

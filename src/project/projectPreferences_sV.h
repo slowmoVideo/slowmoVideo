@@ -36,7 +36,6 @@ public:
     QString& videoFilename();
     QString& videoCodec();
 
-    float& flowV3DLambda();
 
 
 private:
@@ -64,7 +63,6 @@ private:
     QString m_videoFilename;
     QString m_vcodec;
 
-    float m_flowV3DLambda;
 
 
 };

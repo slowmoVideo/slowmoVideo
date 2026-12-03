@@ -16,8 +16,7 @@ ProjectPreferences_sV::ProjectPreferences_sV() :
     m_renderFPS(24),
     m_imagesOutputDir(QDir::homePath()),
     m_imagesFilenamePattern("rendered-%1.jpg"),
-    m_imagesSkipExisting(false),
-    m_flowV3DLambda(20.0)
+    m_imagesSkipExisting(false)
 {
     m_videoFilename = (QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)+"/rendered.mp4");
 
@@ -74,5 +73,4 @@ qDebug() << "filename is : " << m_videoFilename;
 return m_videoFilename; }
 QString& ProjectPreferences_sV::videoCodec() { return m_vcodec; }
 
-float& ProjectPreferences_sV::flowV3DLambda() { return m_flowV3DLambda; }
 

@@ -60,7 +60,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS ${SV_QT_COMPONENTS})
 qt_standard_project_setup()
 set(CMAKE_AUTORCC ON) # not enabled by qt_standard_project_setup
 
-find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc video optflow)
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc imgcodecs video)
 message(STATUS "OpenCV ${OpenCV_VERSION}")
 
 # ffmpeg is used as an external program at runtime (see binaries/ffmpeg in the settings).

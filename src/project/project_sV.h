@@ -42,7 +42,6 @@ class QUndoStack;
 
 /**
   \brief slowmoVideo project holding all important information.
-  \todo Check if width%4 == 0 for V3D
   */
 class Project_sV : public QObject
 {
@@ -185,9 +184,6 @@ private:
 
     
 private:
-    /// Count how many times V3D failed, after a certain limit we assume the user does not have an nVidia card
-    /// and constantly switch to OpenCV
-    int m_v3dFailCounter;
 
     // launch a worker thread for optical flow
     void startFlow(int threadid,const FrameSize frameSize,int direction);

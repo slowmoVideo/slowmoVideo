@@ -8,17 +8,16 @@ For the last changes, see the [Changelog](CHANGELOG.md).
 
 ## Building
 
-slowmoVideo uses CMake for building. You may also want to build [V3D Flow Builder][v3d]
-for fast GPU based rendering.
+slowmoVideo uses CMake for building.
 
-slowmoVideo needs Qt ≥ 6.5, OpenCV 4 (with the contrib module `optflow`), CMake ≥ 3.25,
+slowmoVideo needs Qt ≥ 6.5, OpenCV 4, CMake ≥ 3.25,
 and the `ffmpeg` program at runtime.
 
 Packages on Ubuntu 26.04:
 
     build-essential cmake ninja-build git pkg-config
     qt6-base-dev qt6-base-dev-tools qt6-declarative-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libgl-dev
-    libopencv-dev libopencv-contrib-dev ffmpeg
+    libopencv-dev ffmpeg
 
 ### Building for Linux
 
@@ -115,4 +114,3 @@ Rebuild to see your translation in action, and commit the `.ts` file.
 
 
 [demos]: http://slowmovideo.granjow.net/videos.html
-[v3d]: https://github.com/slowmoVideo/v3d-flow-builder

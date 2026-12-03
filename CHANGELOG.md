@@ -4,7 +4,7 @@
 
 slowmoVideo builds again on current Linux distributions (spec 001).
 
-* Changed: Ported to Qt 6 (≥ 6.5) and CMake ≥ 3.25; requires OpenCV 4 with the `optflow` module (#204, #203, #186)
+* Changed: Ported to Qt 6 (≥ 6.5) and CMake ≥ 3.25; requires OpenCV 4 (#204, #203, #186)
 * Changed: Shutter functions are evaluated with QJSEngine instead of QtScript; existing functions keep working
 * Changed: FFmpeg development libraries are no longer needed to build; only the `ffmpeg` program is used at runtime (#205)
 * Changed: Translations are compiled during the build
@@ -57,6 +57,14 @@ One application (spec 003, batch 1b):
 * Added: Project → Flow Editor … opens the flow editor in its own window, so it can be placed on another screen (#190); File → Open starts in the project's cache folder
 * Fixed: The flow editor loads the file given on the command line; its tool names are no longer cut off ("Smooth", "Pick vector", "Fill", with tooltips), and no "TextLabel" placeholder is shown
 * Changed: The GUI language is chosen with `--language de` instead of `--de`; window titles end in "slowmoVideo"
+
+Optical flow (spec 006, Step 0):
+
+* Changed: Optical flow is computed with OpenCV's DIS (Dense Inverse Search). In a comparison on 200 fps footage it gave the best in-between frames and computes a 1080p flow in about 80 ms, 7× faster than Farneback and several hundred times faster than TV-L1
+* Removed: The flow algorithms Farneback and Dual TV-L1, their settings, and the flow method choice in the preferences (including the OpenCL option, which was unavailable since OpenCV 4, #193)
+* Removed: The external V3D flowBuilder (#166), its settings, `--v3d-lambda`, and `flowScripts/`. It was 14× slower than DIS and not better
+* Changed: OpenCV's contrib module `optflow` is no longer needed to build
+* Changed: Flow cached by earlier versions is not reused (new file names); it is computed again with DIS
 
 Packaging (spec 002):
 

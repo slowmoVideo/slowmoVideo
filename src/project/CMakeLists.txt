@@ -19,7 +19,6 @@ add_library(sVproj STATIC
   imagesRenderTarget_sV.cpp
   abstractFlowSource_sV.cpp
   flowSourceOpenCV_sV.cpp
-  flowSourceV3D_sV.cpp
   interpolator_sV.cpp
   shutterFunction_sV.cpp
   shutterFunctionList_sV.cpp

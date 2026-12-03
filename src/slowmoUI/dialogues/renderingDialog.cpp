@@ -21,7 +21,6 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/renderTask_sV.h"
 #include "project/imagesRenderTarget_sV.h"
 #include "project/abstractFlowSource_sV.h"
-#include "project/flowSourceOpenCV_sV.h"
 
 #include "project/exportVideoRenderTarget.h"
 #include "project/emptyFrameSource_sV.h"
@@ -55,36 +54,7 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
         Q_ASSERT(false);
     }
 
-    // Optical flow
-    ui->lambda->setValue(m_project->preferences()->flowV3DLambda());
-
-    QSettings settings; //TODO: better define in project ?
-    ui->opticalFlowAlgo->clear();
-    QString flow_method = settings.value("preferences/flowMethod", "OpenCV-CPU").toString();
-    if (flow_method == "V3D") {
-        ui->opticalFlowAlgo->addItem(tr("flowBuilder"), QVariant(1));
-    } else {
-        ui->opticalFlowAlgo->addItem(tr("OpenCV - Farneback"), QVariant(2));
-        ui->opticalFlowAlgo->addItem(tr("OpenCV - Dual TVL1"), QVariant(3));
-    }
-
-    connect(ui->opticalFlowAlgo, SIGNAL(activated(int)),
-            ui->flowStackedWidget, SLOT(setCurrentIndex(int)));
-
-    QWidget *flowbuilder_pane = ui->flowStackedWidget->widget(0);
-    QWidget *farneback_pane = ui->flowStackedWidget->widget(1);
-    QWidget *tvl1_pane = ui->flowStackedWidget->widget(2);
-    if (flow_method == "V3D") {
-        ui->opticalFlowAlgo->setCurrentIndex(0);
-        ui->flowStackedWidget->setCurrentIndex(0);
-        ui->flowStackedWidget->removeWidget(farneback_pane);
-        ui->flowStackedWidget->removeWidget(tvl1_pane);
-    } else {
-        int algo = settings.value("preferences/preferredOpenCVAlgo", 0).toInt();
-        ui->opticalFlowAlgo->setCurrentIndex(algo);
-        ui->flowStackedWidget->setCurrentIndex(algo+1);
-        ui->flowStackedWidget->removeWidget(flowbuilder_pane);
-    }
+    // Optical flow (DIS, nothing to set)
     connect(ui->clearflow, SIGNAL(clicked()), this, SLOT(slotClearFlowCache()));
     // Motion blur
     ui->maxSamples->setValue(m_project->motionBlur()->maxSamples());
@@ -227,47 +197,6 @@ RenderTask_sV* RenderingDialog::buildTask()
         return nullptr;
     }
 
-    // set optical flow parameters
-    QSettings settings;
-    QString flow_method = settings.value("preferences/flowMethod", "OpenCV-CPU").toString();
-    if (flow_method == "V3D") {
-        AbstractFlowSource_sV *flow_algo = m_project->flowSource();
-        flow_algo->setLambda(prefs->flowV3DLambda());
-    }
-    else if (flow_method == "OpenCV-CPU" || flow_method == "OpenCV-OCL") {
-        int algo_index = ui->opticalFlowAlgo->currentIndex();
-        qDebug() << "algo index is " << algo_index;
-        FlowSourceOpenCV_sV *flow_algo = (FlowSourceOpenCV_sV *)m_project->flowSource();
-
-        switch (algo_index) {
-            case 0:
-                flow_algo->setupOpticalFlow(
-                    ui->FarnLevels->value(),
-                    ui->FarnWin->value(),
-                    ui->FarnPoly->value(),
-                    ui->FarnPyr->value(),
-                    ui->FarnPolyN->value()
-                );
-                break;
-
-            case 1:
-                flow_algo->setupTVL1(
-                    ui->TVLtau->value(),
-                    ui->TVLlambda->value(),
-                    ui->TVLnscales->value(),
-                    ui->TVLwarps->value(),
-                    ui->TVLiterations->value(),
-                    ui->TVLepsilon->value()
-                );
-                break;
-
-            default:
-                qDebug() << "no algo defined";
-        }
-    }
-    else {
-        throw Error_sV("Unsupported Flow method");
-    }
     return task;
 }
 
@@ -302,7 +231,6 @@ void RenderingDialog::slotSaveSettings()
 
     m_project->motionBlur()->setMaxSamples(ui->maxSamples->value());
     m_project->motionBlur()->setSlowmoSamples(ui->slowmoSamples->value());
-    m_project->preferences()->flowV3DLambda() = ui->lambda->value();
 
     if (ui->radioBlurConvolution->isChecked()) {
         m_project->preferences()->renderMotionblurType() = MotionblurType_Convolving;
