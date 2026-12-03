@@ -26,7 +26,8 @@ FrameInterpolator_sV::Mode mode(InterpolationType interpolation)
 class ProjectInput : public InterpolationInput_sV
 {
 public:
-    ProjectInput(Project_sV *project, FrameSize size) : m_project(project), m_size(size) {}
+    ProjectInput(Project_sV *project, FrameSize size, const std::atomic<bool> *stop) :
+        m_project(project), m_size(size), m_stop(stop) {}
 
     int framesCount() const override
     {
@@ -40,6 +41,9 @@ public:
 
     std::shared_ptr<const cv::Mat> flow(int from, int to) override
     {
+        if (m_stop != nullptr && *m_stop) {
+            throw Error_sV(QObject::tr("Rendering stopped."));
+        }
         std::shared_ptr<const FlowField_sV> field = m_project->requestFlow(from, to, m_size);
         if (!field) {
             throw Error_sV(QObject::tr("No optical flow is available from source frame %1 to %2; "
@@ -55,6 +59,7 @@ public:
 private:
     Project_sV *m_project;
     FrameSize m_size;
+    const std::atomic<bool> *m_stop;
 };
 
 }
@@ -82,9 +87,9 @@ QImage Interpolator_sV::toImage(const cv::Mat &mat)
 }
 
 cv::Mat Interpolator_sV::interpolateMat(Project_sV *project, double frame, InterpolationType interpolation,
-                                        FrameSize size) noexcept(false)
+                                        FrameSize size, const std::atomic<bool> *stop) noexcept(false)
 {
-    ProjectInput input(project, size);
+    ProjectInput input(project, size, stop);
     try {
         return FrameInterpolator_sV::create(mode(interpolation))->interpolate(input, frame);
     } catch (Error_sV &) {
@@ -103,5 +108,5 @@ QImage Interpolator_sV::interpolate(Project_sV *project, float frame, const Rend
     if (qAbs(frame - nearest) <= .001f && nearest >= 0 && nearest < int(project->frameSource()->framesCount())) {
         return project->frameSource()->frameAt(nearest, prefs.size);
     }
-    return toImage(interpolateMat(project, frame, prefs.interpolation, prefs.size));
+    return toImage(interpolateMat(project, frame, prefs.interpolation, prefs.size, prefs.stop));
 }

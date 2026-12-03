@@ -57,7 +57,7 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
         m_diskGiB->setRange(1, 10000);
         m_diskGiB->setSuffix(tr(" GiB"));
         m_diskGiB->setValue(DiskCache_sV::budgetGiB());
-        m_diskGiB->setToolTip(tr("Preview videos, frame indexes and motion blur frames in %1. Least recently used "
+        m_diskGiB->setToolTip(tr("Preview videos and frame indexes in %1. Least recently used "
                                  "data is removed when the cache is larger; edited optical flow is always kept.")
                               .arg(CacheLocation_sV::root()));
         form->addRow(tr("Disk:"), m_diskGiB);

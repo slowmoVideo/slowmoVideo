@@ -550,7 +550,9 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
                                 }
                                 xml.skipCurrentElement();
                             } else if (xml.name() == "renderMotionblurType") {
-                                pr->renderMotionblurType() = (MotionblurType) xml.attributes().value("type").toString().toInt();
+                                // Convolution (10) was removed in 2.9 (spec 006, 6b)
+                                pr->renderMotionblurType() = xml.attributes().value("type").toString().toInt() == MotionblurType_Nearest
+                                        ? MotionblurType_Nearest : MotionblurType_Stacking;
                                 xml.skipCurrentElement();
                             } else if (xml.name() == "renderFPS") {
                                 if (projVersionMajor == 2 && projVersionMinor <= 2) {

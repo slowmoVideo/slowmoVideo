@@ -115,6 +115,14 @@ New interpolation core (spec 006, batch 6a):
 * Changed: `render --interpolation` takes `fast`, `blend` or `nearest` (breaking)
 * Changed: The interpolation code is a library without Qt (`src/interpolation`), for use in other programs later (#173)
 
+Parallel rendering and motion blur (spec 006, batch 6b):
+
+* Changed: Frames are rendered by several worker threads, by default one per CPU thread, and written in order; the output is the same, bit for bit, as with one worker (#184). `render --threads <n>` sets the number of workers. On 8 cores (16 threads) rendering 1080p at 12.5 % of 200 fps footage is 1.4–1.7× faster than with one worker, because the optical flow already used all cores before
+* Changed: Motion blur (stacking) averages the interpolated frames in memory in floating point instead of writing and reading 8-bit frames in the cache; on the jump test clip it looks the same and is about 10× faster. No motion blur files are written to the disk cache any more
+* Removed: The "Convolution" motion blur: it showed doubled, ghosted edges on fast motion. Projects that use it render with stacking; `render --motion-blur convolve` is no longer accepted
+* Changed: Stopping a render no longer waits for the frames in progress: workers stop before computing more optical flow, and rendering ends within about 0.3 s (H.264 then takes up to 1 s more to encode the frames the encoder holds)
+* Fixed: Stacked motion blur near the end of the source could ask for a position after the last frame and stop the render with an error
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

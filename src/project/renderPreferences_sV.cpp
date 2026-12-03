@@ -3,7 +3,7 @@
 
 RenderPreferences_sV::RenderPreferences_sV() :
     interpolation(InterpolationType_Fast),
-    motionblur(MotionblurType_Convolving),
+    motionblur(MotionblurType_Stacking),
     size(FrameSize_Orig),
     m_fps(24),
     m_fpsSetByUser(false)

@@ -19,7 +19,6 @@ the Free Software Foundation, either version 3 of the License, or
 #include "renderTask_sV.h"
 #include "shutterFunction_sV.h"
 #include "shutterFunctionList_sV.h"
-#include "../lib/shutter_sV.h"
 #include "flowRW_sV.h"
 #include "flowField_sV.h"
 #include "cacheLocation_sV.h"
@@ -133,7 +132,6 @@ void Project_sV::reloadFlowSource()
 void Project_sV::updateCacheDirs()
 {
     m_flowSource->slotUpdateProjectDir();
-    m_motionBlur->slotUpdateProjectDir();
 }
 
 void Project_sV::setProjectFilename(QString filename)
@@ -309,7 +307,7 @@ void Project_sV::replaceRenderTask(RenderTask_sV *task)
 }
 
 
-QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
+Project_sV::FramePlan Project_sV::planFrame(qreal outTime, const RenderPreferences_sV &prefs) const noexcept(false)
 {
     if (outTime < m_nodes->startTime() || outTime > m_nodes->endTime()) {
 #ifdef DEBUG_P
@@ -330,6 +328,9 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
     }
 
     float sourceFrame = sourceTimeToFrame(sourceTime);
+    FramePlan plan;
+    plan.outTime = outTime;
+    plan.sourceFrame = sourceFrame;
 
     int leftIndex = m_nodes->find(outTime);
     if (leftIndex < 0 || m_nodes->size() < 2) {
@@ -363,15 +364,40 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
                     );
         qDebug() << "Shutter value for output time " << outTime << " is " << shutter;
         if (shutter > 0) {
-            try {
-                return m_motionBlur->blur(sourceFrame, sourceFrame+shutter*prefs.fps().fps(),
-                                          replaySpeed,
-                                          prefs);
-            } catch (RangeTooSmallError_sV &err) {}
+            plan.blur = true;
+            plan.blurEnd = sourceFrame+shutter*prefs.fps().fps();
+            plan.replaySpeed = replaySpeed;
         }
     }
-    return Interpolator_sV::interpolate(this, sourceFrame, prefs);
+    return plan;
 }
+
+QList<int> Project_sV::FramePlan::sourceFrames(int framesCount) const
+{
+    const float low = blur ? qMin(sourceFrame, blurEnd) : sourceFrame;
+    const float high = blur ? qMax(sourceFrame, blurEnd) : sourceFrame;
+    QList<int> frames;
+    for (int f = qMax(0, int(std::floor(low))); f <= qMin(framesCount - 1, int(std::ceil(high))); f++) {
+        frames << f;
+    }
+    return frames;
+}
+
+QImage Project_sV::renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false)
+{
+    if (plan.blur) {
+        try {
+            return m_motionBlur->blur(plan.sourceFrame, plan.blurEnd, plan.replaySpeed, prefs);
+        } catch (RangeTooSmallError_sV &) {}
+    }
+    return Interpolator_sV::interpolate(this, plan.sourceFrame, prefs);
+}
+
+QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
+{
+    return renderFrame(planFrame(outTime, prefs), prefs);
+}
+
 
 std::shared_ptr<const FlowField_sV> Project_sV::requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false)
 {

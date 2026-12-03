@@ -61,12 +61,9 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->maxSamples->setValue(m_project->motionBlur()->maxSamples());
     ui->slowmoSamples->setValue(m_project->motionBlur()->slowmoSamples());
     m_blurGroup = new QButtonGroup(this);
-    m_blurGroup->addButton(ui->radioBlurConvolution);
     m_blurGroup->addButton(ui->radioBlurStacking);
     m_blurGroup->addButton(ui->radioBlurNearest);
-    if (m_project->preferences()->renderMotionblurType() == MotionblurType_Convolving) {
-        ui->radioBlurConvolution->setChecked(true);
-    } else if (m_project->preferences()->renderMotionblurType() == MotionblurType_Stacking) {
+    if (m_project->preferences()->renderMotionblurType() == MotionblurType_Stacking) {
         ui->radioBlurStacking->setChecked(true);
     } else {
         ui->radioBlurNearest->setChecked(true);
@@ -236,9 +233,7 @@ void RenderingDialog::slotSaveSettings()
     m_project->motionBlur()->setMaxSamples(ui->maxSamples->value());
     m_project->motionBlur()->setSlowmoSamples(ui->slowmoSamples->value());
 
-    if (ui->radioBlurConvolution->isChecked()) {
-        m_project->preferences()->renderMotionblurType() = MotionblurType_Convolving;
-    } else if (ui->radioBlurStacking->isChecked()) {
+    if (ui->radioBlurStacking->isChecked()) {
         m_project->preferences()->renderMotionblurType() = MotionblurType_Stacking;
     } else {
         m_project->preferences()->renderMotionblurType() = MotionblurType_Nearest;

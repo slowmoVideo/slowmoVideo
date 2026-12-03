@@ -10,10 +10,8 @@ target_include_directories(sVcommon INTERFACE
 add_library(sV STATIC
   defs_sV.cpp
   vector_sV.cpp
-  shutter_sV.cpp
   intMatrix_sV.cpp
   bezierTools_sV.cpp
-  sourceField_sV.cpp
 )
 target_link_libraries(sV PUBLIC sVcommon sVflow Qt6::Core Qt6::Gui)
 

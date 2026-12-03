@@ -12,7 +12,7 @@ ProjectPreferences_sV::ProjectPreferences_sV() :
     m_renderSectionMode("full"),
     m_renderFrameSize(FrameSize_Orig),
     m_renderInterpolationType(InterpolationType_Fast),
-    m_motionblurType(MotionblurType_Convolving),
+    m_motionblurType(MotionblurType_Stacking),
     m_renderFPS(24),
     m_imagesOutputDir(QDir::homePath()),
     m_imagesFilenamePattern("rendered-%1.jpg"),

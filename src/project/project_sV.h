@@ -82,7 +82,7 @@ public:
     void locateProjectCache();
 
     /**
-      Project tier of the cache (flow, motion blur frames, temporary render frames).
+      Project tier of the cache (flow, edited flow).
       The directory is not created.
       */
     QDir projectCacheDir(const QString &subdir = QString()) const;
@@ -167,6 +167,25 @@ public:
     qreal toOutTime(QString timeExpression, const Fps_sV& fps) const noexcept(false);
 
 
+    /// What renderFrame() needs for one output frame; see planFrame()
+    struct FramePlan {
+        qreal outTime = 0;
+        float sourceFrame = 0;   ///< Source position (frames)
+        bool blur = false;       ///< Motion blur from sourceFrame to blurEnd
+        float blurEnd = 0;
+        float replaySpeed = 0;
+        /// Source frames the frame is made of (to decode them in order before rendering)
+        QList<int> sourceFrames(int framesCount) const;
+    };
+    /**
+      Source position and motion blur of the output frame at \c outTime. Evaluates the shutter
+      function (JavaScript), so it must be called from one thread at a time (spec 006, 6b).
+      \throws Error_sV if \c outTime is outside the curve
+      */
+    FramePlan planFrame(qreal outTime, const RenderPreferences_sV &prefs) const noexcept(false);
+    /// Renders a planned frame; thread-safe
+    QImage renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false);
+    /// planFrame() and renderFrame()
     QImage render(qreal outTime, RenderPreferences_sV prefs);
 
     std::shared_ptr<const FlowField_sV> requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false);

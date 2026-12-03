@@ -11,13 +11,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include "motionBlur_sV.h"
 #include "project_sV.h"
 #include "abstractFrameSource_sV.h"
-#include "abstractFlowSource_sV.h"
 #include "interpolator_sV.h"
-#include "renderTask_sV.h"
-#include "flowField_sV.h"
-#include "../lib/shutter_sV.h"
 
-#define MAX_CONV_FRAMES 5
 
 //#define DEBUG
 
@@ -27,15 +22,12 @@ MotionBlur_sV::MotionBlur_sV(Project_sV *project) :
     m_maxSamples(64),
     m_slowmoMaxFrameDist(.5)
 {
-    createDirectories();
 }
 
 QImage MotionBlur_sV::blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs) noexcept(false)
 {
     if (prefs.motionblur == MotionblurType_Nearest) {
         return nearest(startFrame, prefs);
-    } else if (prefs.motionblur == MotionblurType_Convolving) {
-        return convolutionBlur(startFrame, endFrame, replaySpeed, prefs);
     } else {
         if (replaySpeed > 0.5) {
             return fastBlur(startFrame, endFrame, prefs);
@@ -72,19 +64,15 @@ QImage MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPre
         }
     }
 
-    float pos = lowRounded;
-
-    QList<QImage> frameList;
-
-    while (pos < high) {
-        frameList << cachedFrame(pos, prefs);
-        pos += dist;
+    QList<float> positions;
+    for (float pos = lowRounded; pos < high; pos += dist) {
+        positions << pos;
     }
-    qDebug() << "Fast blurring " << frameList.size() << " frames from " << startFrame << " to " << endFrame << ", low: " << low
+    qDebug() << "Fast blurring " << positions.size() << " frames from " << startFrame << " to " << endFrame << ", low: " << low
              << ", high: " << high << ", with a distance of " << dist;
 
-    if (frameList.size() > 1) {
-        return Shutter_sV::combine(frameList);
+    if (positions.size() > 1) {
+        return stack(positions, prefs);
     } else {
         throw RangeTooSmallError_sV(QObject::tr("Range too small: Start frame is %1, end frame is %2. "
                                                 "Using normal interpolation.").arg(startFrame).arg(endFrame));
@@ -93,7 +81,7 @@ QImage MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPre
 }
 
 /// \todo fixed distance as additional option
-QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs)
+QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false)
 {
     float low, high;
     if (startFrame < endFrame) {
@@ -102,9 +90,12 @@ QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderP
         low = endFrame; high = startFrame;
     }
     low = qMax(low, float(0));
-    high = qMin(high, (float)m_project->frameSource()->framesCount());
+    high = qMin(high, (float)m_project->frameSource()->framesCount()-1); // the last frame, not one after it
+    if (high <= low) {
+        throw RangeTooSmallError_sV(QObject::tr("Range too small: Start frame is %1, end frame is %2. "
+                                                "Using normal interpolation.").arg(startFrame).arg(endFrame));
+    }
 
-    QList<QImage> frameList;
     float increment = (high-low)/(m_slowmoSamples-1);
     if (increment < .1) {
         qDebug() << "slowmoBlur(): Increasing distance from " << increment << " to .1";
@@ -114,163 +105,26 @@ QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderP
         qDebug() << "slowmoBlur(): Decreasing distance from " << increment << " to " << m_slowmoMaxFrameDist;
         increment = m_slowmoMaxFrameDist;
     }
+    QList<float> positions;
     for (float pos = low; pos <= high; pos += increment) {
-        frameList << cachedFrame(pos, prefs, true);
+        positions << pos;
     }
-
-    return Shutter_sV::combine(frameList);
+    return stack(positions, prefs);
 }
 
-QImage MotionBlur_sV::convolutionBlur(float startFrame, float endFrame, float replaySpeed, const RenderPreferences_sV &prefs)
+QImage MotionBlur_sV::stack(const QList<float> &positions, const RenderPreferences_sV &prefs) noexcept(false)
 {
-    float low, high;
-    if (startFrame < endFrame) {
-        low = startFrame; high = endFrame;
-    } else {
-        low = endFrame; high = startFrame;
-    }
-    low = qMax(low, float(0));
-    high = qMin(high, (float)m_project->frameSource()->framesCount()-1);
-
-    if (floor(low) == floor(high) && low > .01) {
-        if (floor(low) < m_project->frameSource()->framesCount()-1) {
-            qDebug() << "Small shutter." << startFrame << endFrame;
-            std::shared_ptr<const FlowField_sV> field = m_project->requestFlow(floor(low), floor(low)+1, prefs.size);
-            QImage blur = Shutter_sV::convolutionBlur(Interpolator_sV::interpolate(m_project, startFrame, prefs),
-                                                      field.get(),
-                                                      high-low,
-                                                      low-floor(low));
-            return blur;
+    // Mean of the interpolated sub-frames, in float (spec 006, 6b: no motion blur cache on disk)
+    cv::Mat sum;
+    for (float pos : positions) {
+        const cv::Mat frame = Interpolator_sV::interpolateMat(m_project, pos, prefs.interpolation, prefs.size, prefs.stop);
+        if (sum.empty()) {
+            sum = frame.clone();
         } else {
-            /// \todo Convolve last frame as well
-            qDebug() << "No shutter, at the last frame.";
-            return m_project->frameSource()->frameAt(floor(low), prefs.size);
+            sum += frame;
         }
     }
-
-    QList<QImage> images;
-    std::shared_ptr<const FlowField_sV> field;
-    int start = floor(low);
-    int end = std::min((int64_t)ceil(high), m_project->frameSource()->framesCount()-2);
-    int inc = 1;
-    qDebug() << "Large shutter." << startFrame << endFrame << " -- replay speed is " << replaySpeed;
-    qDebug() << "Additional parts: " << start << end;
-    if (replaySpeed < 2) {
-        // \todo Lower weight for those frames when combining
-        if (low-start > .1) {
-            qDebug() << "First part: " << start << low;
-            field = m_project->requestFlow(start, start+1, prefs.size);
-            images << Shutter_sV::convolutionBlur(Interpolator_sV::interpolate(m_project, startFrame, prefs),
-                                                  field.get(),
-                                                  floor(low)+1 - low,
-                                                  low-floor(low));
-            start++;
-        }
-        if (end-high > .1) {
-            qDebug() << "Last part: " << end-1 << high;
-            field = m_project->requestFlow(end-1, end, prefs.size);
-            images << Shutter_sV::convolutionBlur(m_project->frameSource()->frameAt(end-1, prefs.size),
-                                                  field.get(),
-                                                  1 + high-end);
-            end--;
-        }
-    } else {
-        // \todo Check increment value
-        while ((end-start) / inc > MAX_CONV_FRAMES) {
-            if (inc == 1) {
-                inc = 2;
-            } else {
-                inc += 2;
-            }
-        }
-        start = start - start%inc;
-        end = end - end%inc;
-        qDebug() << "Parts scaled to " << start << end << " with increment " << inc;
-    }
-    for (int f = start; f <= end; f += inc) {
-        QString name = QString("%1/convolved-%2+%3.png").arg(cacheDir(prefs.size).absolutePath()).arg(f).arg(inc);
-        if (replaySpeed < 2) {
-            if (QFileInfo(name).exists()) {
-                qDebug() << "Using convolved image from cache: " << name;
-                images << QImage(name);
-                continue;
-            }
-        }
-        field = m_project->requestFlow(f, f+1, prefs.size);
-        images << Shutter_sV::convolutionBlur(m_project->frameSource()->frameAt(f, prefs.size),
-                                              field.get(),
-                                              inc);
-        if (replaySpeed < 2) {
-            qDebug() << "Caching convolved image: " << name;
-            QDir().mkpath(QFileInfo(name).absolutePath());
-            images.last().save(name);
-        }
-    }
-
-#ifdef DEBUG
-    for (int i = 0; i < images.size(); i++) {
-        images.at(i).save(QString("/tmp/mblur-%1.png").arg(i));
-    }
-#endif
-
-    return Shutter_sV::combine(images);
-}
-
-QDir MotionBlur_sV::cacheDir(FrameSize size) const
-{
-    switch (size) {
-    case FrameSize_Small:
-        return m_dirCacheSmall;
-    case FrameSize_Orig:
-        return m_dirCacheOrig;
-    default:
-        qDebug() << "Unknown frame size in MotionBlur_sV: " << toString(size);
-        Q_ASSERT(false);
-        return QDir();
-    }
-}
-
-QImage MotionBlur_sV::cachedFrame(float framePos, const RenderPreferences_sV &prefs, bool highPrecision)
-{
-    if (fabs(framePos-int(framePos)) < MOTIONBLUR_PRECISION_LIMIT) {
-        return m_project->frameSource()->frameAt(uint(framePos), prefs.size);
-    }
-    int precision = 2;
-    if (highPrecision) { precision = 2; } /// \todo check precision
-    int width = 5+1 + precision;
-    QString name = QString("%2/cached%1.png").arg(framePos, width, 'f', precision, '0');
-    if (prefs.size == FrameSize_Small) {
-        name = name.arg(m_dirCacheSmall.absolutePath());
-    } else if (prefs.size == FrameSize_Orig) {
-        name = name.arg(m_dirCacheOrig.absolutePath());
-    } else {
-        qDebug() << "MotionBlur: Frame size " << toString(prefs.size) << " given, not supported!";
-        Q_ASSERT(false);
-    }
-    QImage frame(name);
-    if (frame.isNull()) {
-        qDebug() << name << " does not exist yet. Interpolating and saving to cache.";
-        frame = Interpolator_sV::interpolate(m_project, framePos, prefs);
-        QDir().mkpath(QFileInfo(name).absolutePath());
-        frame.save(name);
-    }
-    return frame;
-}
-
-void MotionBlur_sV::slotUpdateProjectDir()
-{
-    //TODO: check if really needed ?
-    //m_dirCacheSmall.rmdir(".");
-    //m_dirCacheOrig.rmdir(".");
-    createDirectories();
-}
-
-
-void MotionBlur_sV::createDirectories()
-{
-    // Not created here; created when a frame is written.
-    m_dirCacheSmall = m_project->projectCacheDir("motionBlur/small");
-    m_dirCacheOrig = m_project->projectCacheDir("motionBlur/orig");
+    return Interpolator_sV::toImage(sum / double(positions.size()));
 }
 
 void MotionBlur_sV::setSlowmoSamples(int slowmoSamples)

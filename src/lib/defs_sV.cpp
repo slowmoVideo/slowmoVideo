@@ -150,8 +150,6 @@ QString toString(const MotionblurType &type)
     switch (type) {
     case MotionblurType_Stacking:
         return QObject::tr("Stacking");
-    case MotionblurType_Convolving:
-        return QObject::tr("Convolution");
     case MotionblurType_Nearest:
         return QObject::tr("Nearest (no blurring)");
     default:

@@ -16,8 +16,9 @@ public:
     /// Frame at the source position \c frame, as an 8-bit image (for the current render path)
     static QImage interpolate(Project_sV *project, float frame, const RenderPreferences_sV& prefs) noexcept(false);
     /// Frame at the source position \c frame as \c CV_32FC3 (BGR, 0…1)
+    /// \param stop if given and true before a flow is computed: throws Error_sV
     static cv::Mat interpolateMat(Project_sV *project, double frame, InterpolationType interpolation,
-                                  FrameSize size) noexcept(false);
+                                  FrameSize size, const std::atomic<bool> *stop = nullptr) noexcept(false);
 
     /// 8-bit image → \c CV_32FC3 (BGR, 0…1)
     static cv::Mat toMat(const QImage &image);

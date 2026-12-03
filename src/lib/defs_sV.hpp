@@ -60,8 +60,8 @@ enum CurveType { CurveType_Linear = 1, CurveType_Bezier = 2 };
 enum TagAxis { TagAxis_Source = 1, TagAxis_Output = 2 };
 /// Interpolation modes (spec 006, 6a). Project files store the names (interpolationName()).
 enum InterpolationType { InterpolationType_Fast = 1, InterpolationType_Blend = 2, InterpolationType_Nearest = 3 };
-enum MotionblurType { MotionblurType_Stacking = 0, MotionblurType_Convolving = 10,
-                      MotionblurType_Nearest = 20 };
+/// Motion blur. Convolution (10 up to project version 2.9) was removed in spec 006, 6b; it reads as stacking.
+enum MotionblurType { MotionblurType_Stacking = 0, MotionblurType_Nearest = 20 };
 
 /// Default colours used in slowmoVideo (e.g. in the user interface)
 namespace Colours_sV {

@@ -764,7 +764,8 @@ void MainWindow::slotShowRenderDialog()
             connect(task, &RenderTask_sV::signalRenderingStopped, m_renderProgressDialog, [this](const QString &time) {
                 m_renderProgressDialog->slotAborted(tr("Rendering stopped after %1.").arg(time));
             });
-            connect(m_renderProgressDialog, SIGNAL(signalAbortTask()), task, SLOT(slotStopRendering()));
+            // Direct: the render loop has no event loop to receive queued calls (spec 006, 6b)
+            connect(m_renderProgressDialog, SIGNAL(signalAbortTask()), task, SLOT(slotStopRendering()), Qt::DirectConnection);
             //connect(this, SIGNAL(signalRendererContinue()), task, SLOT(slotContinueRendering()), Qt::UniqueConnection);
             
             connect(task, SIGNAL(workFlowRequested()), &m_rendererThread, SLOT(start()));

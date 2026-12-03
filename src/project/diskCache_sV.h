@@ -18,7 +18,8 @@ the Free Software Foundation, either version 3 of the License, or
   Disk tier of the cache (spec 005, batch 5b): a global budget for the cache root.
 
   Evictable entries are the folders \c sources/<fingerprint>/ (frame index and proxy) and
-  \c projects/<id>/motionBlur/. Edited flow (\c projects/<id>/flow/) is never evicted.
+  \c projects/<id>/motionBlur/ (written before 6b, which renders motion blur in memory; still
+  removed to free the space). Edited flow (\c projects/<id>/flow/) is never evicted.
   The least recently used entries go first; the open project's motion blur frames go last
   (oldest files first), and the open project's source is never evicted while it is open.
   Caches next to a project file (\c .sVcache) are chosen by the user and not counted.
@@ -44,7 +45,7 @@ namespace DiskCache_sV
     /// Bytes of edited flow (\c flow/ folder) in a project cache folder
     qint64 editedFlowUsage(const QDir &projectDir);
     /**
-      Removes a project's cached data (motion blur frames); with \c includingEditedFlow also
+      Removes a project's cached data (motion blur frames of older versions); with \c includingEditedFlow also
       its edited flow. The folder itself is removed if nothing is left.
       */
     void clearProject(const QDir &projectDir, bool includingEditedFlow);

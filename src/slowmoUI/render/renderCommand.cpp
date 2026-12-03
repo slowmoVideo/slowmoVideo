@@ -107,9 +107,8 @@ InterpolationType parseInterpolation(const QString &name)
 MotionblurType parseMotionBlur(const QString &name)
 {
     if (name == "stack") { return MotionblurType_Stacking; }
-    if (name == "convolve") { return MotionblurType_Convolving; }
     if (name == "nearest") { return MotionblurType_Nearest; }
-    throw Usage(QObject::tr("Unknown motion blur \"%1\"; use one of: stack, convolve, nearest").arg(name));
+    throw Usage(QObject::tr("Unknown motion blur \"%1\"; use one of: stack, nearest").arg(name));
 }
 
 double parseNumber(const QString &option, const QString &value)
@@ -142,16 +141,17 @@ int render(const QStringList &arguments)
     QCommandLineOption optSkip("skip-existing", QObject::tr("Images: keep frames that exist and render only the missing ones."));
     QCommandLineOption optFps("fps", QObject::tr("Output frame rate, e.g. 25, 29.97 or 30000/1001."), "fps");
     QCommandLineOption optSize("size", QObject::tr("Frame size: original or small."), "size");
+    QCommandLineOption optThreads("threads", QObject::tr("Number of frames rendered in parallel (default: one per core)."), "n");
     QCommandLineOption optInterpolation("interpolation", QObject::tr(
         "Interpolation: fast (optical flow), blend or nearest."), "type");
-    QCommandLineOption optMotionBlur("motion-blur", QObject::tr("Motion blur: stack, convolve or nearest."), "type");
+    QCommandLineOption optMotionBlur("motion-blur", QObject::tr("Motion blur: stack or nearest."), "type");
     QCommandLineOption optStart("start", QObject::tr(
         "Start of the rendered section: t:<seconds>, f:<frame>, p:<percent>%, l:<tag>, :start, :end."), "time");
     QCommandLineOption optEnd("end", QObject::tr("End of the rendered section, like --start."), "time");
     QCommandLineOption optInput("input", QObject::tr("Without a project: the video to slow down."), "video");
     QCommandLineOption optSpeed("speed", QObject::tr("With --input: playback speed, e.g. 0.25 for 4× slower (default: 0.5)."), "factor");
     QCommandLineOption optVerbose("verbose", QObject::tr("Show debug output."));
-    parser.addOptions({ optVideo, optCodec, optCodecOptions, optImages, optPattern, optSkip, optFps, optSize,
+    parser.addOptions({ optVideo, optCodec, optCodecOptions, optImages, optPattern, optSkip, optFps, optSize, optThreads,
                         optInterpolation, optMotionBlur, optStart, optEnd, optInput, optSpeed,
                         optVerbose });
 
@@ -289,7 +289,16 @@ int render(const QStringList &arguments)
         prefs->renderStartTime() = parser.isSet(optStart) ? parser.value(optStart) : ":start";
         prefs->renderEndTime() = parser.isSet(optEnd) ? parser.value(optEnd) : ":end";
     }
+    int threads = 0;
+    if (parser.isSet(optThreads)) {
+        bool ok = false;
+        threads = parser.value(optThreads).toInt(&ok);
+        if (!ok || threads < 1) {
+            throw Usage(QObject::tr("Invalid number of threads \"%1\"; use a number of 1 or more").arg(parser.value(optThreads)));
+        }
+    }
     QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project));
+    task->renderPreferences().threads = threads;
 
     if (prefs->renderTarget() != "images") {
         print(QObject::tr("Rendering %1 to %2").arg(positional.value(0, parser.value(optInput)), prefs->videoFilename()));

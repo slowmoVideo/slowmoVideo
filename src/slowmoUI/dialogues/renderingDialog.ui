@@ -448,7 +448,7 @@
           <item>
            <widget class="QRadioButton" name="radioBlurStacking">
             <property name="text">
-             <string>Stacking &amp;blur (Uses more disk space, but is faster for repeated rendering.)</string>
+             <string>Stacking &amp;blur (averages interpolated frames within the shutter time)</string>
             </property>
            </widget>
           </item>
@@ -518,13 +518,6 @@
              </spacer>
             </item>
            </layout>
-          </item>
-          <item>
-           <widget class="QRadioButton" name="radioBlurConvolution">
-            <property name="text">
-             <string>Convolution blur (Smoother &amp;than stacking, usually the better choice.)</string>
-            </property>
-           </widget>
           </item>
           <item>
            <widget class="QRadioButton" name="radioBlurNearest">

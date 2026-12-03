@@ -4,6 +4,8 @@
 
 #include "renderTask_sV.h"
 #include "cache_sV.h"
+#include "renderQueue_sV.h"
+#include "abstractFrameSource_sV.h"
 #include "abstractRenderTarget_sV.h"
 #include "emptyFrameSource_sV.h"
 
@@ -12,6 +14,10 @@
 #include <QMetaObject>
 #include <QTimer>
 #include <QEventLoop>
+
+#include <thread>
+
+#include <vector>
 
 #include <QThread>
 #include <QDebug>
@@ -136,29 +142,19 @@ RenderTask_sV::~RenderTask_sV()
  */
 void RenderTask_sV::requestWork()
 {
-    mutex.lock();
     _working = true;
     m_stopRendering = false;
     qDebug()<<"rendering worker start in Thread "<<thread()->currentThreadId();
-    mutex.unlock();
-    
-    //emit workFlowRequested();
-
-	  qDebug() << "workflow request";
 }
 
 /**
- * stop the running thread
+ * Stops the render loop after the frames in progress; called from any thread
  */
 void RenderTask_sV::slotStopRendering()
 {
-	//qDebug()<<"abort rendering required in Thread "<<thread()->currentThreadId();
-    mutex.lock();
     if (_working) {
         m_stopRendering = true;
-        qDebug()<<"rendering aborting in Thread "<<thread()->currentThreadId();
     }
-    mutex.unlock();
 }
 
 #pragma mark - 
@@ -239,75 +235,155 @@ QSize RenderTask_sV::resolution()
  *  this is the real workhorse.
  * maybe we should not call this directly, but instead from doWork ?
  */
+namespace {
+/// One output frame for a worker
+struct RenderJob {
+    int index = 0;
+    Project_sV::FramePlan plan;
+};
+/// A worker's result
+struct RenderResult {
+    QImage image;
+    QString error;      ///< Not empty if rendering failed
+    bool skipped = false; ///< The target has the frame already (#47)
+};
+}
+
 void RenderTask_sV::slotContinueRendering()
 {
-    qDebug()<<"Starting rendering process in Thread "<<thread()->currentThreadId();   
+    qDebug()<<"Starting rendering process in Thread "<<thread()->currentThreadId();
 
-    const int framesTotal = qMax(1, int(m_prefs.fps().fps() * (m_timeEnd-m_timeStart) + .5));
-    setupProgress(tr("Rendering Slow-Mo …"), framesTotal);
-        
     m_stopwatch.start();
     m_project->maintainCache(); // make room before rendering adds to the cache
 
-    m_nextFrameTime=m_timeStart;
-    
+    // Output times, as the frames were rendered one after the other before 6b
     int framesBefore;
-    qreal snapped = m_project->snapToOutFrame(m_nextFrameTime, false, m_prefs.fps(), &framesBefore);
-    qDebug() << "Frame snapping in from " << m_nextFrameTime << " to " << snapped;
-    m_nextFrameTime = snapped;
-    
+    m_nextFrameTime = m_project->snapToOutFrame(m_timeStart, false, m_prefs.fps(), &framesBefore);
+    qDebug() << "Frame snapping in from " << m_timeStart << " to " << m_nextFrameTime;
     Q_ASSERT(int((m_nextFrameTime - m_project->nodes()->startTime()) * m_prefs.fps().fps() + .5) == framesBefore);
+    QList<qreal> times;
+    for (qreal t = m_nextFrameTime; t < m_timeEnd; t += 1/m_prefs.fps().fps()) {
+        times << t;
+    }
+    const int framesTotal = times.size();
+    setupProgress(tr("Rendering Slow-Mo …"), qMax(1, framesTotal));
+    auto outputFrame = [&](int index) {
+        return int((times.at(index) - m_project->nodes()->startTime()) * m_prefs.fps().fps() + .5);
+    };
 
     // Set when rendering fails; the task then ends with signalRenderingAborted.
     QString failure;
     bool stoppedByUser = false;
 
     try {
-    	m_renderTarget->openRenderTarget();
+        m_renderTarget->openRenderTarget();
     } catch (Error_sV &err) {
         failure = err.message();
     }
-    
-    // render loop
-    // TODO: add more threading here
+
+    const int workerCount = m_prefs.threads > 0 ? m_prefs.threads : qMax(1, QThread::idealThreadCount());
+    // Frames planned ahead of the next frame to write; bounds the memory of finished frames
+    const int window = 2 * workerCount + 2;
+    qDebug() << "Rendering with" << workerCount << "workers";
+
+    // OpenCV keeps its own thread pool (TBB) for DIS and remap. Limiting it to one thread while the
+    // workers run made no difference (DIS: about 26 flows/s with 16 callers either way, on 8 cores
+    // with SMT), and it helps a single worker and the last frames of a render.
+
+    // Workers stop computing optical flow as soon as the render is stopped
+    RenderPreferences_sV workerPrefs = m_prefs;
+    workerPrefs.stop = &m_stopRendering;
+
+    WorkQueue_sV<RenderJob> queue;
+    ReorderBuffer_sV<RenderResult> results;
+    std::vector<std::thread> workers;
+    if (failure.isEmpty()) {
+        for (int w = 0; w < workerCount; w++) {
+            workers.emplace_back([&]() {
+                RenderJob job;
+                while (queue.pop(job)) {
+                    RenderResult result;
+                    try {
+                        result.image = m_project->renderFrame(job.plan, workerPrefs);
+                    } catch (Error_sV &err) {
+                        // Includes FlowBuildingError and InterpolationError
+                        result.error = err.message();
+                    } catch (std::exception &err) {
+                        result.error = QString::fromLocal8Bit(err.what());
+                    }
+                    results.put(job.index, std::move(result));
+                }
+            });
+        }
+    }
+
+    int planned = 0;
+    qint64 msPlanning = 0, msWaiting = 0, msWriting = 0; // time of this thread, for the log
     int framesDone = 0;
     int framesSkipped = 0;
-    qint64 renderTime = 0; // Time spent on rendered (not skipped) frames, for the rate
-    while (failure.isEmpty() && m_nextFrameTime<m_timeEnd) {
-    	    QCoreApplication::processEvents();
-    	    
-        // Checks if the process should be aborted
-        mutex.lock();
-        bool abort = m_stopRendering;
-        mutex.unlock();
-        
-        if (abort) {
-        	// user stop the process
+    qint64 renderStart = -1; // Time of the first rendered frame, for the rate
+    while (failure.isEmpty() && framesDone < framesTotal) {
+        if (m_stopRendering) {
             qDebug()<<"Aborting Rendering process in Thread "<<thread()->currentThreadId();
             stoppedByUser = true;
             break;
         }
-        
-        // do the work
-        int outputFrame = (m_nextFrameTime - m_project->nodes()->startTime()) * m_prefs.fps().fps() + .5;
-        qreal srcTime = m_project->nodes()->sourceTime(m_nextFrameTime);
-        
-        qDebug() << "Rendering frame number " << outputFrame << " @" << m_nextFrameTime << " from source time " << srcTime;
 
-        if (m_renderTarget->skipFrame(outputFrame)) {
-            // Image sequence: the frame exists from an earlier run (#47)
-            m_nextFrameTime = m_nextFrameTime + 1/m_prefs.fps().fps();
-            framesDone++;
-            framesSkipped++;
-            updateProgress(framesDone);
-            continue;
+        // Plan ahead: shutter functions in this thread, source frames decoded in order into the cache
+        const qint64 planStart = m_stopwatch.elapsed();
+        while (planned < framesTotal && planned < framesDone + window && !m_stopRendering) {
+            RenderJob job;
+            job.index = planned;
+            try {
+                if (m_renderTarget->skipFrame(outputFrame(planned))) {
+                    RenderResult skipped;
+                    skipped.skipped = true;
+                    results.put(planned, skipped);
+                } else {
+                    job.plan = m_project->planFrame(times.at(planned), m_prefs);
+                    for (int f : job.plan.sourceFrames(int(m_project->frameSource()->framesCount()))) {
+                        m_project->frameSource()->frameAt(f, m_prefs.size);
+                    }
+                    queue.push(job);
+                }
+            } catch (Error_sV &err) {
+                RenderResult failed;
+                failed.error = err.message();
+                results.put(planned, failed);
+            }
+            planned++;
         }
+        msPlanning += m_stopwatch.elapsed() - planStart;
+
+        RenderResult result;
+        const qint64 waitStart = m_stopwatch.elapsed();
+        const bool got = results.takeNext(result, 100);
+        msWaiting += m_stopwatch.elapsed() - waitStart;
+        if (!got) {
+            continue; // check for stop again
+        }
+        if (!result.error.isEmpty()) {
+            failure = result.error;
+            break;
+        }
+        const int index = framesDone;
+        if (result.skipped) {
+            framesSkipped++;
+        } else {
+            if (renderStart < 0) {
+                renderStart = m_stopwatch.elapsed();
+            }
+            const qint64 writeStart = m_stopwatch.elapsed();
+            m_renderTarget->slotConsumeFrame(result.image, outputFrame(index));
+            msWriting += m_stopwatch.elapsed() - writeStart;
+        }
+        framesDone++;
 
         // Rate and remaining time, from the frames rendered in this run
         QString remaining;
         const int framesRendered = framesDone - framesSkipped;
         if (framesRendered > 0) {
-            const double msPerFrame = double(qMax(qint64(1), renderTime)) / framesRendered;
+            const double msPerFrame = double(qMax(qint64(1), m_stopwatch.elapsed() - renderStart)) / framesRendered;
             remaining = tr("%1 frames/s, about %2 remaining.")
                     .arg(1000 / msPerFrame, 0, 'f', 2)
                     .arg(QTime(0,0).addMSecs(qint64(msPerFrame * qMax(0, framesTotal - framesDone))).toString("hh:mm:ss"));
@@ -315,37 +391,32 @@ void RenderTask_sV::slotContinueRendering()
         if (framesSkipped > 0) {
             remaining = tr("%1 existing frames skipped. ").arg(framesSkipped) + remaining;
         }
-        updateMessage(tr("Rendering frame %1 of %2 @ %3 s from input position %4 s (frame %5)\n%6")
-                            .arg( QString::number(framesDone+1), QString::number(framesTotal),
-                                  QString::number(m_nextFrameTime, 'f', 2),
-                                  QString::number(srcTime, 'f', 2),
-                                  QString::number(srcTime*m_project->frameSource()->fps()->fps(), 'f', 2),
-                                  remaining
-                             ) );
-           
-    	 try {
-                const qint64 frameStart = m_stopwatch.elapsed();
-                QImage rendered = m_project->render(m_nextFrameTime, m_prefs);
+        const qreal srcTime = m_project->nodes()->sourceTime(times.at(index));
+        updateMessage(tr("Rendered frame %1 of %2 @ %3 s from input position %4 s (frame %5)\n%6")
+                      .arg(QString::number(framesDone), QString::number(framesTotal),
+                           QString::number(times.at(index), 'f', 2),
+                           QString::number(srcTime, 'f', 2),
+                           QString::number(srcTime*m_project->frameSource()->fps()->fps(), 'f', 2),
+                           remaining));
+        updateProgress(framesDone);
 
-                m_renderTarget->slotConsumeFrame(rendered, outputFrame);
-                m_nextFrameTime = m_nextFrameTime + 1/m_prefs.fps().fps();
-                framesDone++;
-                renderTime += m_stopwatch.elapsed() - frameStart;
-                if (framesDone % 100 == 0) {
-                    m_project->maintainCache(); // motion blur frames count towards the disk budget
-                    const Cache_sV::Stats cache = Cache_sV::instance().stats();
-                    qDebug() << "Memory cache:" << cache.bytes / (1024 * 1024) << "of" << cache.budget / (1024 * 1024)
-                             << "MiB," << cache.entries << "entries," << cache.hits << "hits," << cache.misses
-                             << "misses," << cache.evictions << "evictions";
-                }
+        if (framesDone % 100 == 0) {
+            m_project->maintainCache();
+            const Cache_sV::Stats cache = Cache_sV::instance().stats();
+            qDebug() << "Memory cache:" << cache.bytes / (1024 * 1024) << "of" << cache.budget / (1024 * 1024)
+                     << "MiB," << cache.entries << "entries," << cache.hits << "hits," << cache.misses
+                     << "misses," << cache.evictions << "evictions";
+        }
+    }
 
-                updateProgress(framesDone);
-                
-            } catch (Error_sV &err) {
-                // Includes FlowBuildingError and InterpolationError
-                failure = err.message();
-            }
-    } /* while */
+    qDebug() << "Render thread: planning (decoding)" << msPlanning << "ms, waiting for workers" << msWaiting
+             << "ms, writing" << msWriting << "ms";
+
+    // Workers end their current frame; after a stop that happens before more optical flow is computed
+    queue.close();
+    for (std::thread &worker : workers) {
+        worker.join();
+    }
 
     if (failure.isEmpty() && !stoppedByUser) {
         try {
@@ -361,10 +432,8 @@ void RenderTask_sV::slotContinueRendering()
     qDebug() << "Rendering ended after " << timeTaken;
     qDebug()<<"Rendering process finished in Thread "<<thread()->currentThreadId();
 
-    // Set _working to false, meaning the process can't be aborted anymore.
-    mutex.lock();
+    // The process can't be stopped anymore.
     _working = false;
-    mutex.unlock();
 
     // Exactly one of these signals ends the task.
     if (!failure.isEmpty()) {

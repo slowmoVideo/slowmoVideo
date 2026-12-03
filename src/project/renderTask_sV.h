@@ -20,6 +20,8 @@ class AbstractRenderTarget_sV;
 #include <QObject>
 #include <QMutex>
 
+#include <atomic>
+
 class RenderTask_sV : public QObject 
 {
     Q_OBJECT
@@ -75,7 +77,7 @@ private:
     /**
      *  true when Worker is doing work
      */
-    bool _working;
+    std::atomic<bool> _working;
     /**
      * Protects access to #_abort
      */
@@ -92,7 +94,8 @@ private:
     QElapsedTimer m_stopwatch;
     qint64 m_renderTimeElapsed;
 
-    bool m_stopRendering; //  Process is aborted when true
+    /// Set by slotStopRendering() from any thread (also a signal handler); the render loop stops
+    std::atomic<bool> m_stopRendering;
     qreal m_nextFrameTime;
 
     qreal m_prevTime;
@@ -123,7 +126,13 @@ signals:
     void signalNewTask(QString desc, int taskSize);
     
 public slots:
+    /**
+      Renders the task: the frames are planned in this thread (shutter functions), rendered by
+      renderPreferences().threads workers out of order, and written in order (spec 006, 6b).
+      Returns when done; emits exactly one of finished, stopped, aborted.
+      */
     void slotContinueRendering();
+    /// Stops rendering after the frames in progress. Thread-safe; can be connected directly.
     void slotStopRendering();
 
 };

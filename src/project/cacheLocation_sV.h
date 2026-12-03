@@ -21,8 +21,8 @@ the Free Software Foundation, either version 3 of the License, or
   Two tiers under the cache root (\c $XDG_CACHE_HOME/slowmoVideo):
   \li \c sources/<fingerprint>/ for data that depends only on the source (frames, later
       proxies and frame indexes). Projects on the same source share it.
-  \li \c projects/<projectId>/ for data that depends on the project (flow, motion blur
-      frames, temporary render frames). Optionally next to the project file instead,
+  \li \c projects/<projectId>/ for data that depends on the project (flow, edited
+      flow; motion blur frames of versions before 006 6b). Optionally next to the project file instead,
       in \c <name>.sVcache/.
 
   Directories are not created here; code that writes a file creates its directory.
