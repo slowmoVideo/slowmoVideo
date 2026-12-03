@@ -29,22 +29,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     && rm -rf /var/lib/apt/lists/*
 
-# OpenCV with the modules slowmoVideo uses (core, imgproc, imgcodecs, video, optflow) and their
-# dependencies. imgcodecs reads what Qt reads (PNG, JPEG, BMP, PNM): image-sequence projects pass
+# OpenCV with the modules slowmoVideo uses (core, imgproc, imgcodecs, video; DIS optical flow is
+# in video, no opencv_contrib needed). imgcodecs reads what Qt reads (PNG, JPEG, BMP, PNM): image-sequence projects pass
 # the original files to cv::imread. TBB as parallel framework (pthreads was 3 % slower).
 ARG OPENCV_VERSION=4.14.0
 ARG OPENCV_SHA256=ee8fb9b30eb60850431b4656447080e3737b56e45719c92b67f245950609f86e
-ARG OPENCV_CONTRIB_SHA256=4f17abd1bc7f88e19c3380c8de7cbf2d863aced5b5ee8d8934cc7902b67d42c9
 RUN cd /tmp \
     && curl -fsSL -o opencv.tar.gz "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" \
-    && curl -fsSL -o opencv_contrib.tar.gz "https://github.com/opencv/opencv_contrib/archive/refs/tags/${OPENCV_VERSION}.tar.gz" \
     && echo "${OPENCV_SHA256}  opencv.tar.gz" | sha256sum -c - \
-    && echo "${OPENCV_CONTRIB_SHA256}  opencv_contrib.tar.gz" | sha256sum -c - \
-    && tar -xzf opencv.tar.gz && tar -xzf opencv_contrib.tar.gz \
+    && tar -xzf opencv.tar.gz \
     && cmake -S "opencv-${OPENCV_VERSION}" -B opencv-build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local \
-        -DOPENCV_EXTRA_MODULES_PATH="/tmp/opencv_contrib-${OPENCV_VERSION}/modules" \
-        -DBUILD_LIST=core,imgproc,imgcodecs,video,calib3d,features2d,flann,ximgproc,optflow \
+        -DBUILD_LIST=core,imgproc,imgcodecs,video \
         -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF \
         -DBUILD_DOCS=OFF -DBUILD_JAVA=OFF -DBUILD_opencv_python3=OFF -DOPENCV_GENERATE_PKGCONFIG=OFF \
         -DWITH_PNG=ON -DBUILD_PNG=OFF -DWITH_JPEG=ON -DBUILD_JPEG=OFF -DWITH_IMGCODEC_PXM=ON \
