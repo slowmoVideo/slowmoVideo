@@ -62,6 +62,7 @@
     <addaction name="actionEdit_Flow"/>
     <addaction name="separator"/>
     <addaction name="actionProjectPreferences"/>
+    <addaction name="actionCache"/>
    </widget>
    <addaction name="menuSlowmoVideo_UI"/>
    <addaction name="menuProject"/>
@@ -142,6 +143,14 @@
   <action name="actionNew">
    <property name="text">
     <string>&amp;New …</string>
+   </property>
+  </action>
+  <action name="actionCache">
+   <property name="text">
+    <string>&amp;Cache …</string>
+   </property>
+   <property name="toolTip">
+    <string>Disk and memory use of the cache, and clearing it</string>
    </property>
   </action>
   <action name="actionProjectPreferences">

@@ -10,19 +10,15 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "abstractFrameSource_sV.h"
 #include "cacheLocation_sV.h"
+#include "cache_sV.h"
+#include "project_sV.h"
 #include "../media/proxy_sV.h"
 
 #include <QPainter>
 #include <QTimer>
 
-namespace {
-/// Frames kept in memory (original and small), in KiB
-const int FrameCacheKiB = 256 * 1024;
-}
-
 AbstractFrameSource_sV::AbstractFrameSource_sV(const Project_sV *project) :
     m_project(project),
-    m_frames(FrameCacheKiB),
     m_proxyBuilder(nullptr),
     m_progressTimer(nullptr)
 {
@@ -56,6 +52,12 @@ QString AbstractFrameSource_sV::proxyDir() const
     return CacheLocation_sV::sourceDir(fingerprint(), "proxy").absolutePath();
 }
 
+QString AbstractFrameSource_sV::cacheKeyPrefix() const
+{
+    const QString fp = fingerprint();
+    return "frame:" + (fp.isEmpty() ? QString::number(quintptr(this), 16) : fp) + ":";
+}
+
 QImage AbstractFrameSource_sV::frameAt(const uint frame, const FrameSize size) noexcept(false)
 {
     if (frameSize().isEmpty()) {
@@ -64,24 +66,22 @@ QImage AbstractFrameSource_sV::frameAt(const uint frame, const FrameSize size) n
     if (int64_t(frame) >= framesCount()) {
         throw Error_sV(tr("Frame %1 does not exist; the source has %2 frames.").arg(frame).arg(framesCount()));
     }
-    QMutexLocker lock(&m_frameMutex);
-    const qint64 key = qint64(frame) * 2 + (size == FrameSize_Small ? 1 : 0);
-    if (QImage *cached = m_frames.object(key)) {
-        return *cached;
-    }
-    QImage image;
-    if (size == FrameSize_Small) {
-        const qint64 origKey = qint64(frame) * 2;
-        QImage orig = m_frames.contains(origKey) ? *m_frames.object(origKey) : readFrame(frame);
-        image = orig.scaled(smallSize(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    } else {
-        image = readFrame(frame);
-    }
-    if (image.isNull()) {
-        throw Error_sV(tr("Frame %1 could not be read.").arg(frame));
-    }
-    m_frames.insert(key, new QImage(image), qMax(1, int(image.sizeInBytes() / 1024)));
-    return image;
+    // Memory tier of the cache (spec 005, 5b), shared with other projects on the same source
+    const QString key = cacheKeyPrefix() + QString::number(frame) + (size == FrameSize_Small ? ":s" : ":o");
+    std::shared_ptr<const QImage> image = Cache_sV::instance().getOrCompute<QImage>(key, [&]() {
+        QImage result;
+        if (size == FrameSize_Small) {
+            result = frameAt(frame, FrameSize_Orig).scaled(smallSize(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        } else {
+            QMutexLocker lock(&m_frameMutex); // decoders are not thread-safe
+            result = readFrame(frame);
+        }
+        if (result.isNull()) {
+            throw Error_sV(tr("Frame %1 could not be read.").arg(frame));
+        }
+        return std::make_shared<const QImage>(result);
+    }, [](const QImage &img) { return qint64(img.sizeInBytes()); });
+    return *image;
 }
 
 QImage AbstractFrameSource_sV::previewFrame(const uint frame)
@@ -157,6 +157,9 @@ void AbstractFrameSource_sV::slotProxyFinished()
     }
     emit signalTaskProgress(int(framesCount()));
     emit signalAllTasksFinished();
+    if (m_project != nullptr) {
+        m_project->maintainCache(); // the proxy may have exceeded the disk budget
+    }
 }
 
 void AbstractFrameSource_sV::slotAbortInitialization()

@@ -135,12 +135,11 @@ QImage MotionBlur_sV::convolutionBlur(float startFrame, float endFrame, float re
     if (floor(low) == floor(high) && low > .01) {
         if (floor(low) < m_project->frameSource()->framesCount()-1) {
             qDebug() << "Small shutter." << startFrame << endFrame;
-            FlowField_sV *field = m_project->requestFlow(floor(low), floor(low)+1, prefs.size);
+            std::shared_ptr<const FlowField_sV> field = m_project->requestFlow(floor(low), floor(low)+1, prefs.size);
             QImage blur = Shutter_sV::convolutionBlur(Interpolator_sV::interpolate(m_project, startFrame, prefs),
-                                                      field,
+                                                      field.get(),
                                                       high-low,
                                                       low-floor(low));
-            delete field;
             return blur;
         } else {
             /// \todo Convolve last frame as well
@@ -150,7 +149,7 @@ QImage MotionBlur_sV::convolutionBlur(float startFrame, float endFrame, float re
     }
 
     QList<QImage> images;
-    FlowField_sV *field;
+    std::shared_ptr<const FlowField_sV> field;
     int start = floor(low);
     int end = std::min((int64_t)ceil(high), m_project->frameSource()->framesCount()-2);
     int inc = 1;
@@ -162,19 +161,17 @@ QImage MotionBlur_sV::convolutionBlur(float startFrame, float endFrame, float re
             qDebug() << "First part: " << start << low;
             field = m_project->requestFlow(start, start+1, prefs.size);
             images << Shutter_sV::convolutionBlur(Interpolator_sV::interpolate(m_project, startFrame, prefs),
-                                                  field,
+                                                  field.get(),
                                                   floor(low)+1 - low,
                                                   low-floor(low));
-            delete field;
             start++;
         }
         if (end-high > .1) {
             qDebug() << "Last part: " << end-1 << high;
             field = m_project->requestFlow(end-1, end, prefs.size);
             images << Shutter_sV::convolutionBlur(m_project->frameSource()->frameAt(end-1, prefs.size),
-                                                  field,
+                                                  field.get(),
                                                   1 + high-end);
-            delete field;
             end--;
         }
     } else {
@@ -201,15 +198,13 @@ QImage MotionBlur_sV::convolutionBlur(float startFrame, float endFrame, float re
         }
         field = m_project->requestFlow(f, f+1, prefs.size);
         images << Shutter_sV::convolutionBlur(m_project->frameSource()->frameAt(f, prefs.size),
-                                              field,
+                                              field.get(),
                                               inc);
         if (replaySpeed < 2) {
             qDebug() << "Caching convolved image: " << name;
             QDir().mkpath(QFileInfo(name).absolutePath());
             images.last().save(name);
         }
-
-        delete field;
     }
 
 #ifdef DEBUG

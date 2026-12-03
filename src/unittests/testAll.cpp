@@ -9,6 +9,7 @@
 #include "testNodeList_sV.h"
 #include "testMediaSink_sV.h"
 #include "testCacheLocation_sV.h"
+#include "testCache_sV.h"
 #include "testMediaSource_sV.h"
 
 #include <QtTest/QtTest>
@@ -55,6 +56,9 @@ int main(int argc, char *argv[])
 
     TestCacheLocation_sV cacheLocation;
     status |= QTest::qExec(&cacheLocation);
+
+    TestCache_sV cache;
+    status |= QTest::qExec(&cache);
 
     TestMediaSource_sV media;
     status |= QTest::qExec(&media);

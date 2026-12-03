@@ -160,7 +160,10 @@ MediaSink_sV::EncoderSettings MediaSink_sV::settings(Preset preset)
     case H264:
         s.encoder = "libx264";
         s.pixelFormat = "yuv420p";
-        s.options << qMakePair(QString("crf"), QString("18")) << qMakePair(QString("preset"), QString("medium"));
+        // x264 picks 1.5 threads per core, each holding frames (about 1 GB at 1080p on 16 cores). The
+        // render delivers a few frames per second, which 8 threads encode easily (spec 005, 5b).
+        s.options << qMakePair(QString("crf"), QString("18")) << qMakePair(QString("preset"), QString("medium"))
+                  << qMakePair(QString("threads"), QString("8"));
         break;
     case HEVC:
         s.encoder = "libx265";

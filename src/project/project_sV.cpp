@@ -24,6 +24,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "flowRW_sV.h"
 #include "flowField_sV.h"
 #include "cacheLocation_sV.h"
+#include "diskCache_sV.h"
 #include "videoFrameSource_sV.h"
 #include "imagesFrameSource_sV.h"
 
@@ -192,6 +193,16 @@ QDir Project_sV::projectCacheDir(const QString &subdir) const
 QDir Project_sV::sourceCacheDir(const QString &subdir) const
 {
     return CacheLocation_sV::sourceDir(m_frameSource->fingerprint(), subdir);
+}
+
+void Project_sV::maintainCache() const
+{
+    const QString fingerprint = m_frameSource != nullptr ? m_frameSource->fingerprint() : QString();
+    DiskCache_sV::touch(projectCacheDir());
+    if (!fingerprint.isEmpty()) {
+        DiskCache_sV::touch(sourceCacheDir());
+    }
+    DiskCache_sV::enforceBudget(m_projectId, fingerprint);
 }
 
 bool Project_sV::becomeCopy(const QString &newFilename)
@@ -363,7 +374,7 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
     return Interpolator_sV::interpolate(this, sourceFrame, prefs);
 }
 
-FlowField_sV* Project_sV::requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false)
+std::shared_ptr<const FlowField_sV> Project_sV::requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false)
 {
     if (leftFrame < 0 || rightFrame < 0
             || leftFrame >= m_frameSource->framesCount() || rightFrame >= m_frameSource->framesCount()) {
@@ -376,6 +387,12 @@ FlowField_sV* Project_sV::requestFlow(int leftFrame, int rightFrame, const Frame
     } else {
         throw FlowBuildingError(tr("Empty frame source; Cannot build flow."));
     }
+}
+
+void Project_sV::reportWarning(const QString &message)
+{
+    qWarning().noquote() << message;
+    emit signalWarning(message);
 }
 
 inline

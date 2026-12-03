@@ -123,6 +123,8 @@ signals:
     void nodesChanged();
     /// Nodes are being dragged or the selection changed (e.g. for the node dock)
     void curveViewChanged();
+    /// The user wants to edit the optical flow between source frames frame and frame+1
+    void signalEditFlow(int frame);
 
 protected:
     void paintEvent(QPaintEvent *);

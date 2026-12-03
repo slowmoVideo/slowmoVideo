@@ -1,6 +1,8 @@
 add_library(sVproj STATIC
   project_sV.cpp
   cacheLocation_sV.cpp
+  cache_sV.cpp
+  diskCache_sV.cpp
   projectPreferences_sV.cpp
   renderPreferences_sV.cpp
   tag_sV.cpp

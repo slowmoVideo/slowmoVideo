@@ -19,6 +19,8 @@ the Free Software Foundation, either version 3 of the License, or
 
 
 #include <QtCore/QObject>
+
+#include <memory>
 #include <QtCore/QFile>
 #include <QtCore/QDir>
 #include <QtGui/QImage>
@@ -86,6 +88,11 @@ public:
     QDir projectCacheDir(const QString &subdir = QString()) const;
     /// Source tier of the cache for the current frame source; not created.
     QDir sourceCacheDir(const QString &subdir = QString()) const;
+    /**
+      Marks this project's and its source's cache folders as used and removes least recently
+      used cache data of other projects and sources if the disk budget is exceeded (spec 005, 5b).
+      */
+    void maintainCache() const;
 
     /**
       Save As: the project becomes a copy with a new ID and the file name \c newFilename.
@@ -162,7 +169,10 @@ public:
 
     QImage render(qreal outTime, RenderPreferences_sV prefs);
 
-    FlowField_sV* requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false);
+    std::shared_ptr<const FlowField_sV> requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false);
+
+    /// Logs the message and emits signalWarning (thread-safe; e.g. a damaged edited flow file)
+    void reportWarning(const QString &message);
 
     /**
       \brief Searches for objects near the given \c pos.
@@ -177,6 +187,8 @@ signals:
     void curveRestored();
     /// An edit of nodes or tags was recorded with pushCurveEdit().
     void curveEdited();
+    /// Something the user should know, e.g. that an edited flow file is damaged (may be emitted from the render thread)
+    void signalWarning(const QString &message);
 
 public:
     /// Reload the flow source in case the user changed the default (preferred) method.

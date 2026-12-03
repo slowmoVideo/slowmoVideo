@@ -16,6 +16,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QtCore>
 #include <QDir>
 
+#include <memory>
+
 class Project_sV;
 class FlowField_sV;
 
@@ -25,11 +27,24 @@ public:
     AbstractFlowSource_sV(Project_sV *project);
     virtual ~AbstractFlowSource_sV() {}
 
-    /** \return The flow field from \c leftFrame to \c rightFrame */
-    virtual FlowField_sV* buildFlow(uint leftFrame, uint rightFrame, FrameSize frameSize) noexcept(false) = 0;
-    /** \return The path to the flow file for the given frames */
+    /**
+      \return The flow field from \c leftFrame to \c rightFrame: the edited flow if the project
+      has one (flowPath()), otherwise the computed flow, which is kept in memory only (spec 005).
+      A damaged edited flow file is reported, renamed to *.damaged, and the computed flow is used.
+      */
+    std::shared_ptr<const FlowField_sV> buildFlow(uint leftFrame, uint rightFrame, FrameSize frameSize) noexcept(false);
+    /// Computed flow (memory tier of the cache); ignores edited flow
+    virtual std::shared_ptr<const FlowField_sV> computedFlow(uint leftFrame, uint rightFrame, FrameSize frameSize) noexcept(false) = 0;
+    /** \return The path of the edited flow file for the given frames (it may not exist) */
     virtual const QString flowPath(const uint leftFrame, const uint rightFrame, const FrameSize frameSize = FrameSize_Orig) const = 0;
+    /**
+      Writes the computed flow of \c frame → \c frame+1 and back to the edited flow files, unless
+      they exist already, so that they can be edited in the flow editor.
+      \return The path of the forward flow file
+      */
+    QString exportForEditing(uint frame, FrameSize frameSize) noexcept(false);
 
+    /// Drops the computed flow of this project's source from memory; edited flow stays.
     void clearFlowCache();
     void createDirectories();
     void cleardirectory(QDir dir);
@@ -44,6 +59,8 @@ public slots:
 
 protected:
     Project_sV* project();
+    /// Prefix of the computed flow keys in Cache_sV: source fingerprint and algorithm
+    QString cacheKeyPrefix() const;
 
     QDir m_dirFlowSmall;
     QDir m_dirFlowOrig;

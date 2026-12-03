@@ -858,10 +858,22 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
         menu.addAction(m_aRenameTag);
         menu.addAction(m_aSetTagTime);
 
-    } else {
-        if (obj != NULL) {
-            qDebug() << "No context menu available for object of type " << typeid(*obj).name();
+    } else if (obj != NULL) {
+        qDebug() << "No context menu available for object of type " << typeid(*obj).name();
+        return;
+    }
+
+    // Optical flow at the source frame under the mouse (spec 005, 5b)
+    if (m_project != nullptr && m_project->frameSource()->framesCount() > 1 && m_states.contextmenuMouseTime.y() >= 0) {
+        const int frame = qMin(int(m_project->frameSource()->framesCount()) - 2,
+                               int(std::floor(m_states.contextmenuMouseTime.y() * m_project->frameSource()->fps()->fps())));
+        if (!menu.isEmpty()) {
+            menu.addSeparator();
         }
+        QAction *editFlow = menu.addAction(tr("Edit optical flow of source frames %1–%2 …").arg(frame).arg(frame + 1));
+        connect(editFlow, &QAction::triggered, this, [this, frame]() { emit signalEditFlow(frame); });
+    }
+    if (menu.isEmpty()) {
         return;
     }
     menu.exec(e->globalPos());

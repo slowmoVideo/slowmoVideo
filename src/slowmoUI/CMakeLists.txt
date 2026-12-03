@@ -21,6 +21,7 @@ add_executable(slowmoVideo
   dialogues/flowExaminer.cpp
   dialogues/tagAddDialog.cpp
   dialogues/aboutDialog.cpp
+  dialogues/cacheDialog.cpp
   notificator.cpp
   logbrowserdialog.cpp
 

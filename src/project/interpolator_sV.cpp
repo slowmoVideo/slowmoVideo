@@ -36,63 +36,51 @@ QImage Interpolator_sV::interpolate(Project_sV *pr, float frame, const RenderPre
         
         switch (prefs.interpolation) {
             case InterpolationType_Twoway: {
-                FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
-                FlowField_sV *backwardFlow = pr->requestFlow(floor(frame)+1, floor(frame), prefs.size);
-                requireFlow(forwardFlow, frame);
-                requireFlow(backwardFlow, frame);
+                std::shared_ptr<const FlowField_sV> forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
+                std::shared_ptr<const FlowField_sV> backwardFlow = pr->requestFlow(floor(frame)+1, floor(frame), prefs.size);
+                requireFlow(forwardFlow.get(), frame);
+                requireFlow(backwardFlow.get(), frame);
                 
-                Interpolate_sV::twowayFlow(left, right, forwardFlow, backwardFlow, pos, out);
-                delete forwardFlow;
-                delete backwardFlow;
+                Interpolate_sV::twowayFlow(left, right, forwardFlow.get(), backwardFlow.get(), pos, out);
                 
             }
                 break;
             case InterpolationType_TwowayNew: {
-                FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
-                FlowField_sV *backwardFlow = pr->requestFlow(floor(frame)+1, floor(frame), prefs.size);
-                requireFlow(forwardFlow, frame);
-                requireFlow(backwardFlow, frame);
+                std::shared_ptr<const FlowField_sV> forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
+                std::shared_ptr<const FlowField_sV> backwardFlow = pr->requestFlow(floor(frame)+1, floor(frame), prefs.size);
+                requireFlow(forwardFlow.get(), frame);
+                requireFlow(backwardFlow.get(), frame);
                 
-                Interpolate_sV::newTwowayFlow(left, right, forwardFlow, backwardFlow, pos, out);
-                delete forwardFlow;
-                delete backwardFlow;
+                Interpolate_sV::newTwowayFlow(left, right, forwardFlow.get(), backwardFlow.get(), pos, out);
                 
             }
                 break;
             case InterpolationType_Forward: {
-                FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
-                requireFlow(forwardFlow, frame);
+                std::shared_ptr<const FlowField_sV> forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
+                requireFlow(forwardFlow.get(), frame);
                 
-                Interpolate_sV::forwardFlow(left, forwardFlow, pos, out);
-                delete forwardFlow;
+                Interpolate_sV::forwardFlow(left, forwardFlow.get(), pos, out);
                 
             }
                 break;
             case InterpolationType_ForwardNew: {
-                FlowField_sV *forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
-                requireFlow(forwardFlow, frame);
+                std::shared_ptr<const FlowField_sV> forwardFlow = pr->requestFlow(floor(frame), floor(frame)+1, prefs.size);
+                requireFlow(forwardFlow.get(), frame);
                 
-                Interpolate_sV::newForwardFlow(left, forwardFlow, pos, out);
-                delete forwardFlow;
+                Interpolate_sV::newForwardFlow(left, forwardFlow.get(), pos, out);
                 
             }
                 break;
             case InterpolationType_Bezier: {
-                FlowField_sV *currNext = NULL; // Allowed to be NULL (e.g. at the last frame)
+                std::shared_ptr<const FlowField_sV> currNext; // Allowed to be empty (e.g. at the last frame)
                 if (floor(frame)+2 < pr->frameSource()->framesCount()) {
                     currNext = pr->requestFlow(floor(frame)+2, floor(frame)+1, prefs.size);
                 }
-                FlowField_sV *currPrev = pr->requestFlow(floor(frame)+0, floor(frame)+1, prefs.size);
+                std::shared_ptr<const FlowField_sV> currPrev = pr->requestFlow(floor(frame)+0, floor(frame)+1, prefs.size);
+
+                requireFlow(currPrev.get(), frame);
                 
-                if (currPrev == NULL) {
-                    delete currNext;
-                }
-                requireFlow(currPrev, frame);
-                
-                Interpolate_sV::bezierFlow(left, right, currPrev, currNext, pos, out);
-                
-                delete currNext;
-                delete currPrev;
+                Interpolate_sV::bezierFlow(left, right, currPrev.get(), currNext.get(), pos, out);
                 
             }
                 break;

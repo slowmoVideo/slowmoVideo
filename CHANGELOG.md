@@ -97,6 +97,17 @@ Encoding with libav (spec 004, batch 4b):
 * Removed: The ffmpeg setting in the preferences and the "ffmpeg not found" question on the first start
 * Changed: The AppImage contains the FFmpeg libraries of a shared FFmpeg-Builds build instead of the static `ffmpeg` program; `slowmoVideo` is its only program
 
+Cache budgets and edited flow (spec 005, batch 5b):
+
+* Changed: Decoded frames and optical flow are kept in a memory cache, by default 25 % of the RAM. Computed optical flow is no longer written to disk (a 1080p flow took 16.6 MB per frame pair; computing it again takes about 80 ms)
+* Added: The disk cache (previews, frame indexes, motion blur frames, edited flow) has a budget, by default 20 GiB. When it is exceeded, the data of the least recently used other projects and sources is removed first; edited optical flow is never removed automatically (#169)
+* Added: Project → Cache … shows the space used by the project, its source, all projects and the memory cache, with "Clear this project's cache" and "Clear all"; edited flow is only deleted after a separate question
+* Added: Both budgets can be set in the preferences
+* Added: Right-click on the curve → "Edit optical flow of source frames …" opens the flow of that frame pair in the flow editor. Saved edits are used for rendering at the frame size the flow was opened for, and are kept with the project
+* Changed: Flow files (`.sVflow`) are written in version 2: half-precision values (half the size, at most 1/64 px difference), with a size and checksum header, written to a temporary file and then renamed. Version 1 files can still be read
+* Fixed: A damaged or truncated flow file no longer stops rendering; slowmoVideo reports it with its frame pair, renames it to `.damaged` and uses the computed flow (#176)
+* Changed: The H.264 preset uses 8 encoder threads; on many cores x264's default used about 1 GB more memory without rendering faster. `threads=…` in the encoder options overrides it
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

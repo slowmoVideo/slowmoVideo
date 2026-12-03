@@ -29,7 +29,7 @@ public:
     FlowSourceOpenCV_sV(Project_sV *project);
     ~FlowSourceOpenCV_sV() {}
 
-    virtual FlowField_sV* buildFlow(uint leftFrame, uint rightFrame, FrameSize frameSize) noexcept(false);
+    virtual std::shared_ptr<const FlowField_sV> computedFlow(uint leftFrame, uint rightFrame, FrameSize frameSize) noexcept(false);
     virtual const QString flowPath(const uint leftFrame, const uint rightFrame, const FrameSize frameSize = FrameSize_Orig) const;
 };
 

@@ -11,9 +11,7 @@
 FlowExaminer::FlowExaminer(Project_sV *project, QWidget *parent) :
     QDialog(parent),
     ui(new Ui::FlowExaminer),
-    m_project(project),
-    m_flowLR(NULL),
-    m_flowRL(NULL)
+    m_project(project)
 {
     ui->setupUi(this);
 //    ui->leftFrame->trackMouse(true);
@@ -31,12 +29,6 @@ FlowExaminer::FlowExaminer(Project_sV *project, QWidget *parent) :
 FlowExaminer::~FlowExaminer()
 {
     delete ui;
-    if (m_flowLR != NULL) {
-        delete m_flowLR;
-    }
-    if (m_flowRL != NULL) {
-        delete m_flowRL;
-    }
 }
 
 /// \todo Make flow visualization configurable
@@ -49,21 +41,15 @@ void FlowExaminer::examine(int leftFrame)
 	
 void FlowExaminer::loadFlow()
 {	
-    if (m_flowLR != NULL) {
-        delete m_flowLR;
-        m_flowLR = NULL;
-    }
-    if (m_flowRL != NULL) {
-        delete m_flowRL;
-        m_flowRL = NULL;
-    }
+    m_flowLR.reset();
+    m_flowRL.reset();
     try {
         m_flowLR = m_project->requestFlow(frame, frame+1, FrameSize_Orig);
         m_flowRL = m_project->requestFlow(frame+1, frame, FrameSize_Orig);
         ui->leftFrame->loadImage(m_project->frameSource()->frameAt(frame, FrameSize_Orig));
         ui->rightFrame->loadImage(m_project->frameSource()->frameAt(frame+1, FrameSize_Orig));        
-        ui->leftFlow->loadImage(FlowVisualization_sV::colourizeFlow(m_flowLR, FlowVisualization_sV::HSV,m_boost));
-        ui->rightFlow->loadImage(FlowVisualization_sV::colourizeFlow(m_flowRL, FlowVisualization_sV::HSV,m_boost));
+        ui->leftFlow->loadImage(FlowVisualization_sV::colourizeFlow(m_flowLR.get(), FlowVisualization_sV::HSV,m_boost));
+        ui->rightFlow->loadImage(FlowVisualization_sV::colourizeFlow(m_flowRL.get(), FlowVisualization_sV::HSV,m_boost));
         emit updateFlow();
     } catch (FlowBuildingError &err) { }
 
@@ -93,7 +79,7 @@ void FlowExaminer::slotMouseMoved(float x, float y)
 {
     if (QObject::sender() == ui->leftFrame) {
         qDebug() << "Should display something in the right frame now.";
-        if (m_flowLR != NULL) {
+        if (m_flowLR) {
             float moveX = m_flowLR->x(x,y);
             float moveY = m_flowLR->y(x,y);
             QImage leftOverlay(m_flowLR->width(), m_flowLR->height(), QImage::Format_ARGB32);

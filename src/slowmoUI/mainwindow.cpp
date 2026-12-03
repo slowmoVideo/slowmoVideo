@@ -41,10 +41,12 @@ the Free Software Foundation, either version 3 of the License, or
 #include "progressDialog.h"
 #include "renderingDialog.h"
 #include "projectPreferencesDialog.h"
+#include "dialogues/cacheDialog.h"
 #include "preferencesDialog.h"
 #include "aboutDialog.h"
 
 #include "lib/defs_sV.hpp"
+#include "project/abstractFlowSource_sV.h"
 #include "project/renderTask_sV.h"
 #include "project/xmlProjectRW_sV.h"
 #include "project/abstractFrameSource_sV.h"
@@ -178,6 +180,7 @@ void MainWindow::createActions()
             this, SLOT(slotForwardInputPosition(qreal)));
     connect(m_wCanvas, SIGNAL(signalMouseCurveSrcTimeChanged(qreal)),
             this, SLOT(slotForwardCurveSrcPosition(qreal)));
+    connect(m_wCanvas, &Canvas::signalEditFlow, this, &MainWindow::slotEditFlow);
     
     
     connect(ui->actionNew, SIGNAL(triggered()), this, SLOT(slotNewProject()));
@@ -192,6 +195,12 @@ void MainWindow::createActions()
     connect(ui->actionAbout, SIGNAL(triggered()), this, SLOT(slotShowAboutDialog()));
     connect(ui->actionQuit, SIGNAL(triggered()), this, SLOT(close()));
     connect(ui->actionProjectPreferences, SIGNAL(triggered()), this, SLOT(slotShowProjectPreferencesDialog()));
+    connect(ui->actionCache, &QAction::triggered, this, [this]() {
+        if (m_project != nullptr) {
+            CacheDialog dialog(m_project, this);
+            dialog.exec();
+        }
+    });
     connect(ui->actionEdit_Flow, SIGNAL(triggered()), this, SLOT(slotShowFlowEditWindow()));
     connect(ui->actionDebug_Window, SIGNAL(toggled(bool)), this, SLOT(slotShowDebugWindow(bool)));
 }
@@ -423,8 +432,37 @@ void MainWindow::loadProject(Project_sV *project)
     connect(m_project->frameSource(), SIGNAL(signalAllTasksFinished()), this, SLOT(slotFrameSourceTasksFinished()));
     connect(m_project->frameSource(), SIGNAL(signalTaskProgress(int)), this, SLOT(slotFrameSourceProgress(int)));
 
+    connect(m_project, &Project_sV::signalWarning, this, &MainWindow::slotProjectWarning);
+    m_project->maintainCache();
     m_project->frameSource()->initialize();
-    
+}
+
+void MainWindow::slotProjectWarning(const QString &message)
+{
+    QMessageBox::warning(this, tr("slowmoVideo"), message);
+}
+
+void MainWindow::slotEditFlow(int frame)
+{
+    if (m_project == nullptr) {
+        return;
+    }
+    const FrameSize size = m_project->preferences()->renderFrameSize();
+    QString file;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    try {
+        file = m_project->flowSource()->exportForEditing(frame, size);
+    } catch (Error_sV &err) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::warning(this, tr("Edit optical flow"), err.message());
+        return;
+    }
+    QApplication::restoreOverrideCursor();
+    FlowEditWindow *window = new FlowEditWindow();
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->setOpenDirectory(QFileInfo(file).absolutePath());
+    window->loadFlow(file);
+    window->show();
 }
 void MainWindow::slotLoadProjectDialog()
 {
@@ -790,7 +828,9 @@ void MainWindow::slotShowFlowEditWindow()
     FlowEditWindow *window = new FlowEditWindow();
     window->setAttribute(Qt::WA_DeleteOnClose);
     if (m_project != nullptr) {
-        window->setOpenDirectory(m_project->projectCacheDir("flow").absolutePath());
+        // Edited flow (spec 005): flow/orig or flow/small, exported via the canvas context menu
+        window->setOpenDirectory(m_project->flowSource()->flowPath(0, 1, m_project->preferences()->renderFrameSize())
+                                 .section('/', 0, -2));
     }
     window->show();
 }

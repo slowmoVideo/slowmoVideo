@@ -13,7 +13,6 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "../lib/defs_sV.hpp"
 
-#include <QCache>
 #include <QImage>
 #include <QMutex>
 #include <QObject>
@@ -68,6 +67,8 @@ public:
       tier of the cache, which projects on the same source share. Empty if there is no source.
       */
     virtual QString fingerprint() const { return QString(); }
+    /// Prefix of this source's frame keys in Cache_sV
+    QString cacheKeyPrefix() const;
 
     /// Size of the original frames (as displayed)
     virtual QSize frameSize() const = 0;
@@ -125,7 +126,6 @@ protected:
 
 private:
     QMutex m_frameMutex;
-    QCache<qint64, QImage> m_frames;
     QMutex m_previewMutex;
     std::unique_ptr<ProxyReader_sV> m_proxyReader;
     ProxyBuilder_sV *m_proxyBuilder;

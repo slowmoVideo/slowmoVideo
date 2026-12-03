@@ -196,9 +196,15 @@ void FlowEditWindow::slotOpenFlow()
 
 void FlowEditWindow::slotSaveFlow()
 {
-    statusBar()->showMessage("Saving ...", 3000);
-    m_canvas->slotSaveFlow();
-    statusBar()->showMessage("Saved " + m_lastFlowFile, 3000);
+    statusBar()->showMessage(tr("Saving …"), 3000);
+    try {
+        m_canvas->slotSaveFlow();
+    } catch (std::exception &err) {
+        QMessageBox::warning(this, tr("Flow Editor"), tr("Could not save the flow file %1:\n%2")
+                             .arg(m_lastFlowFile, QString::fromLocal8Bit(err.what())));
+        return;
+    }
+    statusBar()->showMessage(tr("Saved %1").arg(m_lastFlowFile), 3000);
 }
 
 void FlowEditWindow::slotNextFile()

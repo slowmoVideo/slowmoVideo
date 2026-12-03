@@ -120,6 +120,8 @@ private:
 	bool okToContinue();
 	
 	private slots:
+    void slotProjectWarning(const QString &message);
+    void slotEditFlow(int frame);
     void slotShortcutUsed(int id);
     void slotShowRenderDialog();
     void slotShowPreferencesDialog();

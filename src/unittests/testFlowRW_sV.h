@@ -11,6 +11,11 @@ class TestFlowRW_sV : public QObject
 private slots:
     void testWriteAndRead();
     void testWriteAndReadFail();
+    void testV2RoundTrip();
+    void testV2HalfPrecision();
+    void testV2Damaged();
+    void testV2Truncated();
+    void testDefaultIsV2();
 
 };
 

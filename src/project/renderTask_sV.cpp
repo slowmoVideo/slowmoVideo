@@ -3,6 +3,7 @@
  */
 
 #include "renderTask_sV.h"
+#include "cache_sV.h"
 #include "abstractRenderTarget_sV.h"
 #include "emptyFrameSource_sV.h"
 
@@ -246,7 +247,8 @@ void RenderTask_sV::slotContinueRendering()
     setupProgress(tr("Rendering Slow-Mo …"), framesTotal);
         
     m_stopwatch.start();
-    
+    m_project->maintainCache(); // make room before rendering adds to the cache
+
     m_nextFrameTime=m_timeStart;
     
     int framesBefore;
@@ -329,6 +331,13 @@ void RenderTask_sV::slotContinueRendering()
                 m_nextFrameTime = m_nextFrameTime + 1/m_prefs.fps().fps();
                 framesDone++;
                 renderTime += m_stopwatch.elapsed() - frameStart;
+                if (framesDone % 100 == 0) {
+                    m_project->maintainCache(); // motion blur frames count towards the disk budget
+                    const Cache_sV::Stats cache = Cache_sV::instance().stats();
+                    qDebug() << "Memory cache:" << cache.bytes / (1024 * 1024) << "of" << cache.budget / (1024 * 1024)
+                             << "MiB," << cache.entries << "entries," << cache.hits << "hits," << cache.misses
+                             << "misses," << cache.evictions << "evictions";
+                }
 
                 updateProgress(framesDone);
                 
@@ -346,6 +355,7 @@ void RenderTask_sV::slotContinueRendering()
         }
     }
 
+    m_project->maintainCache();
     m_renderTimeElapsed = m_stopwatch.elapsed();
     const QString timeTaken = QTime(0,0).addMSecs(m_renderTimeElapsed).toString("hh:mm:ss");
     qDebug() << "Rendering ended after " << timeTaken;

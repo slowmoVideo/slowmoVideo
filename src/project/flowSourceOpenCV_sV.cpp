@@ -11,7 +11,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "flowSourceOpenCV_sV.h"
 #include "project_sV.h"
 #include "abstractFrameSource_sV.h"
-#include "flowRW_sV.h"
+#include "cache_sV.h"
 #include "flowField_sV.h"
 
 #include <QtCore/QElapsedTimer>
@@ -40,17 +40,17 @@ cv::Mat grayFrame(Project_sV *project, uint frame, FrameSize frameSize)
     return gray;
 }
 
-void saveFlow(const cv::Mat &flow, const std::string &filename)
+std::shared_ptr<const FlowField_sV> toFlowField(const cv::Mat &flow)
 {
-    FlowField_sV flowField(flow.cols, flow.rows);
+    auto flowField = std::make_shared<FlowField_sV>(flow.cols, flow.rows);
     for (int y = 0; y < flow.rows; y++) {
         for (int x = 0; x < flow.cols; x++) {
             const cv::Point2f &f = flow.at<cv::Point2f>(y, x);
-            flowField.setX(x, y, f.x);
-            flowField.setY(x, y, f.y);
+            flowField->setX(x, y, f.x);
+            flowField->setY(x, y, f.y);
         }
     }
-    FlowRW_sV::save(filename, &flowField);
+    return flowField;
 }
 }
 
@@ -65,12 +65,13 @@ const QString FlowSourceOpenCV_sV::flowPath(const uint leftFrame, const uint rig
     return dir.absoluteFilePath(QString("dis-%1-%2-%3.sVflow").arg(direction).arg(leftFrame).arg(rightFrame));
 }
 
-FlowField_sV* FlowSourceOpenCV_sV::buildFlow(uint leftFrame, uint rightFrame, FrameSize frameSize) noexcept(false)
+std::shared_ptr<const FlowField_sV> FlowSourceOpenCV_sV::computedFlow(uint leftFrame, uint rightFrame,
+                                                                       FrameSize frameSize) noexcept(false)
 {
-    const QString flowFileName(flowPath(leftFrame, rightFrame, frameSize));
-
-    /// \todo Check if size is equal
-    if (!QFile(flowFileName).exists()) {
+    // Kept in memory only: computing a 1080p flow takes about 80 ms, storing it 8–17 MB (spec 005)
+    const QString key = cacheKeyPrefix() + QString("%1-%2:%3:dis-medium")
+            .arg(leftFrame).arg(rightFrame).arg(frameSize == FrameSize_Orig ? "o" : "s");
+    return Cache_sV::instance().getOrCompute<FlowField_sV>(key, [&]() {
         QElapsedTimer time;
         time.start();
         cv::Mat prevgray, gray;
@@ -87,17 +88,7 @@ FlowField_sV* FlowSourceOpenCV_sV::buildFlow(uint leftFrame, uint rightFrame, Fr
         cv::Mat flow;
         cv::Ptr<cv::DISOpticalFlow> dis = cv::DISOpticalFlow::create(cv::DISOpticalFlow::PRESET_MEDIUM);
         dis->calc(prevgray, gray, flow);
-        QDir().mkpath(QFileInfo(flowFileName).absolutePath());
-        saveFlow(flow, flowFileName.toStdString());
-
-        qDebug() << "Optical flow built for " << flowFileName << " in " << time.elapsed() << " ms.";
-    } else {
-        qDebug().nospace() << "Re-using existing flow image for left frame " << leftFrame << " to right frame " << rightFrame << ": " << flowFileName;
-    }
-
-    try {
-        return FlowRW_sV::load(flowFileName.toStdString());
-    } catch (FlowRW_sV::FlowRWError &err) {
-        throw FlowBuildingError(err.what());
-    }
+        qDebug() << "Optical flow" << leftFrame << "→" << rightFrame << "computed in" << time.elapsed() << "ms";
+        return toFlowField(flow);
+    }, [](const FlowField_sV &f) { return qint64(f.dataSize()) * qint64(sizeof(float)); });
 }

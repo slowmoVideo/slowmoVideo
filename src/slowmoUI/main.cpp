@@ -16,6 +16,10 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <iostream>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 #include "opencv2/core/version.hpp"
 
 #include "lib/defs_sV.hpp"
@@ -111,6 +115,14 @@ bool asksForHelp(int argc, char *argv[])
 }
 
 int main(int argc, char *argv[]) {
+
+#ifdef __GLIBC__
+    // Frames and flow fields (8–17 MB each) are allocated and freed all the time. glibc raises its
+    // mmap threshold after the first such free and then keeps freed blocks in the heap, so the
+    // process grows several hundred MB beyond the memory cache budget. A fixed threshold returns
+    // them to the system (spec 005, 5b).
+    mallopt(M_MMAP_THRESHOLD, 1024 * 1024);
+#endif
 
     const QString command = argc > 1 ? QString(argv[1]) : QString();
 

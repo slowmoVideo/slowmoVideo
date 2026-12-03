@@ -2,6 +2,10 @@
 #include "ui_preferencesDialog.h"
 
 #include "lib/defs_sV.hpp"
+#include "project/cache_sV.h"
+#include "project/cacheLocation_sV.h"
+#include "project/diskCache_sV.h"
+#include <QSpinBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -37,6 +41,29 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
         ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->count()-2, group);
     }
 
+    {
+        // Cache budgets (spec 005, Q3)
+        auto *group = new QGroupBox(tr("Cache"), this);
+        auto *form = new QFormLayout(group);
+        m_memoryPercent = new QSpinBox(group);
+        m_memoryPercent->setRange(5, 75);
+        m_memoryPercent->setSuffix(tr(" % of the RAM"));
+        m_memoryPercent->setValue(Cache_sV::memoryBudgetPercent());
+        const qint64 ram = Cache_sV::totalRam();
+        m_memoryPercent->setToolTip(tr("Decoded frames and optical flow kept in memory. Installed RAM: %1.")
+                                    .arg(QLocale().formattedDataSize(ram, 1, QLocale::DataSizeSIFormat)));
+        form->addRow(tr("Memory:"), m_memoryPercent);
+        m_diskGiB = new QSpinBox(group);
+        m_diskGiB->setRange(1, 10000);
+        m_diskGiB->setSuffix(tr(" GiB"));
+        m_diskGiB->setValue(DiskCache_sV::budgetGiB());
+        m_diskGiB->setToolTip(tr("Preview videos, frame indexes and motion blur frames in %1. Least recently used "
+                                 "data is removed when the cache is larger; edited optical flow is always kept.")
+                              .arg(CacheLocation_sV::root()));
+        form->addRow(tr("Disk:"), m_diskGiB);
+        ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->count()-2, group);
+    }
+
     connect(ui->bOk, SIGNAL(clicked()), this, SLOT(accept()));
     connect(ui->bCancel, SIGNAL(clicked()), this, SLOT(reject()));
 
@@ -52,6 +79,8 @@ void PreferencesDialog::accept()
     // The ffmpeg program is no longer used (spec 004, 4b)
     m_settings.remove("binaries/ffmpeg");
     m_settings.setValue("canvas/newSegmentsBezier", m_newSegments->currentIndex() == 1);
+    Cache_sV::setMemoryBudgetPercent(m_memoryPercent->value());
+    DiskCache_sV::setBudgetGiB(m_diskGiB->value());
 
     // Store the values right now
     m_settings.sync();

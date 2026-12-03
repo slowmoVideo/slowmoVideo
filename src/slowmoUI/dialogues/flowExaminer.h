@@ -2,6 +2,7 @@
 #define FLOWEXAMINER_H
 
 #include <QDialog>
+#include <memory>
 
 namespace Ui {
     class FlowExaminer;
@@ -24,8 +25,8 @@ private:
     Ui::FlowExaminer *ui;
 
     Project_sV *m_project;
-    FlowField_sV *m_flowLR;
-    FlowField_sV *m_flowRL;
+    std::shared_ptr<const FlowField_sV> m_flowLR;
+    std::shared_ptr<const FlowField_sV> m_flowRL;
 
 	// current frame
 	int frame;
