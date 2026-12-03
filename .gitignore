@@ -20,3 +20,4 @@ material/*.blend2
 
 # Local test footage (large, not distributed)
 sample-clips/
+third-party/
