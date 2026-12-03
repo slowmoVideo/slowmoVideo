@@ -10,6 +10,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "mediaSink_sV.h"
 #include "avUtil_sV.h"
+#include "mediaSource_sV.h"
 
 extern "C" {
 #include <libavutil/dict.h>
@@ -90,7 +91,7 @@ struct MediaSink_sV::Private
 
 QList<MediaSink_sV::Preset> MediaSink_sV::presets()
 {
-    return QList<Preset>() << H264 << HEVC << ProRes << FFV1;
+    return QList<Preset>() << H264 << HEVC << HEVC10 << ProRes << FFV1;
 }
 
 QString MediaSink_sV::presetId(Preset preset)
@@ -98,6 +99,7 @@ QString MediaSink_sV::presetId(Preset preset)
     switch (preset) {
     case H264: return "h264";
     case HEVC: return "hevc";
+    case HEVC10: return "hevc10";
     case ProRes: return "prores";
     case FFV1: return "ffv1";
     }
@@ -109,6 +111,7 @@ QString MediaSink_sV::presetName(Preset preset)
     switch (preset) {
     case H264: return QCoreApplication::translate("MediaSink_sV", "H.264 (plays everywhere)");
     case HEVC: return QCoreApplication::translate("MediaSink_sV", "HEVC/H.265 (smaller files)");
+    case HEVC10: return QCoreApplication::translate("MediaSink_sV", "HEVC/H.265 10 bit (smaller files, no banding)");
     case ProRes: return QCoreApplication::translate("MediaSink_sV", "ProRes 422 HQ (for editing, 10 bit)");
     case FFV1: return QCoreApplication::translate("MediaSink_sV", "FFV1 (lossless)");
     }
@@ -127,6 +130,9 @@ MediaSink_sV::Preset MediaSink_sV::presetFromId(const QString &id, bool *ok)
     if (key == "hevc" || key == "h265" || key == "libx265" || key == "x265") {
         return HEVC;
     }
+    if (key == "hevc10" || key == "h265-10" || key == "x265-10") {
+        return HEVC10;
+    }
     if (key == "prores" || key == "prores_ks" || key == "prores_aw") {
         return ProRes;
     }
@@ -144,6 +150,7 @@ QString MediaSink_sV::defaultExtension(Preset preset)
     switch (preset) {
     case H264:
     case HEVC:
+    case HEVC10:
         return "mp4";
     case ProRes:
         return "mov";
@@ -166,8 +173,9 @@ MediaSink_sV::EncoderSettings MediaSink_sV::settings(Preset preset)
                   << qMakePair(QString("threads"), QString("8"));
         break;
     case HEVC:
+    case HEVC10:
         s.encoder = "libx265";
-        s.pixelFormat = "yuv420p";
+        s.pixelFormat = preset == HEVC10 ? "yuv420p10le" : "yuv420p";
         s.options << qMakePair(QString("crf"), QString("20")) << qMakePair(QString("preset"), QString("medium"))
                   << qMakePair(QString("x265-params"), QString("log-level=error"));
         break;
@@ -393,6 +401,49 @@ void MediaSink_sV::write(const QImage &image) noexcept(false)
     const uint8_t *src[4] = {rgb.constBits(), nullptr, nullptr, nullptr};
     const int srcStride[4] = {int(rgb.bytesPerLine()), 0, 0, 0};
     sws_scale(d->sws.get(), src, srcStride, 0, rgb.height(), d->frame->data, d->frame->linesize);
+
+    d->frame->pts = d->written;
+    err = avcodec_send_frame(d->encoder.get(), d->frame.get());
+    if (err < 0) {
+        throw MediaError_sV::fromAv(QObject::tr("Encoding the video"), d->filename, err);
+    }
+    d->writePackets();
+    d->written++;
+}
+
+int MediaSink_sV::bitDepth() const
+{
+    return av_pix_fmt_desc_get(AVPixelFormat(d->frame->format))->comp[0].depth;
+}
+
+void MediaSink_sV::write(const cv::Mat &bgr16) noexcept(false)
+{
+    CV_Assert(bgr16.type() == CV_16UC3);
+    if (bitDepth() <= 8) {
+        write(toQImage(bgr16));
+        return;
+    }
+    if (d->finished) {
+        throw MediaError_sV(QObject::tr("%1 is already finished.").arg(d->filename));
+    }
+    int err = av_frame_make_writable(d->frame.get());
+    if (err < 0) {
+        throw MediaError_sV::fromAv(QObject::tr("Allocating a video frame"), d->filename, err);
+    }
+    d->sws.reset(sws_getCachedContext(d->sws.release(), bgr16.cols, bgr16.rows, AV_PIX_FMT_BGR48LE,
+                                      d->frame->width, d->frame->height, AVPixelFormat(d->frame->format),
+                                      SWS_BICUBIC | SWS_ACCURATE_RND, nullptr, nullptr, nullptr));
+    if (!d->sws) {
+        throw MediaError_sV(QObject::tr("Cannot convert frames of %1×%2 for %3.")
+                            .arg(bgr16.cols).arg(bgr16.rows).arg(d->filename));
+    }
+    const int *bt709 = sws_getCoefficients(SWS_CS_ITU709);
+    sws_setColorspaceDetails(d->sws.get(), bt709, 1, bt709, d->frame->color_range == AVCOL_RANGE_JPEG ? 1 : 0,
+                             0, 1 << 16, 1 << 16);
+    const cv::Mat src = bgr16.isContinuous() ? bgr16 : bgr16.clone();
+    const uint8_t *srcData[4] = {src.data, nullptr, nullptr, nullptr};
+    const int srcStride[4] = {int(src.step[0]), 0, 0, 0};
+    sws_scale(d->sws.get(), srcData, srcStride, 0, src.rows, d->frame->data, d->frame->linesize);
 
     d->frame->pts = d->written;
     err = avcodec_send_frame(d->encoder.get(), d->frame.get());

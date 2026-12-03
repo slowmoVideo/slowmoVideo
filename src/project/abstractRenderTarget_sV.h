@@ -11,7 +11,7 @@ the Free Software Foundation, either version 3 of the License, or
 #ifndef ABSTRACTRENDERTARGET_SV_H
 #define ABSTRACTRENDERTARGET_SV_H
 
-#include <QtGui/QImage>
+#include <opencv2/core.hpp>
 #include "../lib/defs_sV.hpp"
 
 class RenderTask_sV;
@@ -33,8 +33,8 @@ public:
     virtual bool skipFrame(const int frameNumber) const { Q_UNUSED(frameNumber); return false; }
 
 public slots:
-    /// Adds one frame to the output
-    virtual void slotConsumeFrame(const QImage &image, const int frameNumber) = 0;
+    /// Adds one frame (\c CV_16UC3, BGR) to the output
+    virtual void slotConsumeFrame(const cv::Mat &image, const int frameNumber) = 0;
 
 private:
     RenderTask_sV *m_renderTask;

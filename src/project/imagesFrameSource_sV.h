@@ -39,7 +39,7 @@ public:
     QString fingerprint() const override { return m_fingerprint; }
 
 protected:
-    QImage readFrame(int64_t frame) noexcept(false) override;
+    cv::Mat readFrame(int64_t frame) noexcept(false) override;
     ProxyBuilder_sV *createProxyBuilder() override;
 
 private:

@@ -17,6 +17,7 @@ ProjectPreferences_sV::ProjectPreferences_sV() :
     m_imagesOutputDir(QDir::homePath()),
     m_imagesFilenamePattern("rendered-%1.jpg"),
     m_imagesSkipExisting(false),
+    m_imagesSixteenBit(false),
     m_vfrNoticeShown(false)
 {
     m_videoFilename = (QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)+"/rendered.mp4");
@@ -66,6 +67,7 @@ QString& ProjectPreferences_sV::renderTarget() { return m_renderTarget; }
 
 bool& ProjectPreferences_sV::snapToFrames() { return m_snapToFrames; }
 bool& ProjectPreferences_sV::imagesSkipExisting() { return m_imagesSkipExisting; }
+bool& ProjectPreferences_sV::imagesSixteenBit() { return m_imagesSixteenBit; }
 bool& ProjectPreferences_sV::vfrNoticeShown() { return m_vfrNoticeShown; }
 QString& ProjectPreferences_sV::imagesOutputDir() { return m_imagesOutputDir; }
 QString& ProjectPreferences_sV::imagesFilenamePattern() { return m_imagesFilenamePattern; }

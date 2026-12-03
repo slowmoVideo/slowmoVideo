@@ -80,14 +80,15 @@ const QString VideoFrameSource_sV::videoFile() const
     return m_inFile;
 }
 
-QImage VideoFrameSource_sV::readFrame(int64_t frame) noexcept(false)
+cv::Mat VideoFrameSource_sV::readFrame(int64_t frame) noexcept(false)
 {
     if (!m_source) {
         m_source.reset(new MediaSource_sV(m_inFile, m_index));
     }
-    // 8 bit directly from YUV (identical to frames extracted by the ffmpeg program);
-    // the render pipeline is 8 bit until spec 006 replaces it.
-    return m_source->image(frame);
+    // 16 bit, so that 10- and 12-bit sources keep their precision, and 8-bit sources keep the
+    // precision of the conversion from YUV (spec 006, 6c). About 3 ms more per 1080p frame than
+    // converting to 8 bit.
+    return m_source->frame(frame);
 }
 
 ProxyBuilder_sV *VideoFrameSource_sV::createProxyBuilder()

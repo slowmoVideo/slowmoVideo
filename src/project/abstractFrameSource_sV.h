@@ -17,6 +17,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QMutex>
 #include <QObject>
 #include <QSize>
+
+#include <opencv2/core.hpp>
 #include <memory>
 
 class Project_sV;
@@ -76,9 +78,12 @@ public:
     QSize smallSize() const;
 
     /**
-      \return The frame at the given position, for rendering. Throws Error_sV if the frame
-      cannot be read. Thread-safe.
+      \return The frame at the given position, for rendering: 16-bit BGR (\c CV_16UC3), from the
+      memory cache. The pixels are shared with the cache and must not be changed. Throws Error_sV
+      if the frame cannot be read; empty if the source is empty. Thread-safe.
       */
+    cv::Mat frameMat(const uint frame, const FrameSize frameSize = FrameSize_Orig) noexcept(false);
+    /// frameMat() rounded to 8 bit (\c Format_RGB32), e.g. for display and optical flow
     QImage frameAt(const uint frame, const FrameSize frameSize = FrameSize_Orig) noexcept(false);
     /**
       Small frame for display (monitors), from the proxy video. A placeholder if the proxy
@@ -117,8 +122,8 @@ public slots:
 protected:
     const Project_sV *m_project;
 
-    /// Reads the frame from the source (original size); called with the frame mutex locked
-    virtual QImage readFrame(int64_t frame) noexcept(false) = 0;
+    /// Reads the frame from the source (original size, \c CV_16UC3 BGR); called with the frame mutex locked
+    virtual cv::Mat readFrame(int64_t frame) noexcept(false) = 0;
     /// Creates the proxy builder, or nullptr if there is nothing to build
     virtual ProxyBuilder_sV *createProxyBuilder() { return nullptr; }
     /// Folder of the proxy video (source tier of the cache)

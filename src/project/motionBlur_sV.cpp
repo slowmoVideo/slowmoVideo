@@ -24,7 +24,7 @@ MotionBlur_sV::MotionBlur_sV(Project_sV *project) :
 {
 }
 
-QImage MotionBlur_sV::blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs) noexcept(false)
+cv::Mat MotionBlur_sV::blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs) noexcept(false)
 {
     if (prefs.motionblur == MotionblurType_Nearest) {
         return nearest(startFrame, prefs);
@@ -37,12 +37,12 @@ QImage MotionBlur_sV::blur(float startFrame, float endFrame, float replaySpeed, 
     }
 }
 
-QImage MotionBlur_sV::nearest(float startFrame, const RenderPreferences_sV &prefs)
+cv::Mat MotionBlur_sV::nearest(float startFrame, const RenderPreferences_sV &prefs)
 {
-    return m_project->frameSource()->frameAt(startFrame, prefs.size);
+    return m_project->frameSource()->frameMat(startFrame, prefs.size);
 }
 
-QImage MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false)
 {
     float low, high;
     if (startFrame < endFrame) {
@@ -81,7 +81,7 @@ QImage MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPre
 }
 
 /// \todo fixed distance as additional option
-QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false)
 {
     float low, high;
     if (startFrame < endFrame) {
@@ -112,7 +112,7 @@ QImage MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderP
     return stack(positions, prefs);
 }
 
-QImage MotionBlur_sV::stack(const QList<float> &positions, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat MotionBlur_sV::stack(const QList<float> &positions, const RenderPreferences_sV &prefs) noexcept(false)
 {
     // Mean of the interpolated sub-frames, in float (spec 006, 6b: no motion blur cache on disk)
     cv::Mat sum;
@@ -124,7 +124,7 @@ QImage MotionBlur_sV::stack(const QList<float> &positions, const RenderPreferenc
             sum += frame;
         }
     }
-    return Interpolator_sV::toImage(sum / double(positions.size()));
+    return Interpolator_sV::to16(sum / double(positions.size()));
 }
 
 void MotionBlur_sV::setSlowmoSamples(int slowmoSamples)

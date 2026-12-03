@@ -63,7 +63,7 @@ void exportVideoRenderTarget::setCodecOptions(const QString &options)
     m_codecOptions = options;
 }
 
-void exportVideoRenderTarget::slotConsumeFrame(const QImage &image, const int frameNumber)
+void exportVideoRenderTarget::slotConsumeFrame(const cv::Mat &image, const int frameNumber)
 {
     Q_UNUSED(frameNumber);
     if (!m_sink) {

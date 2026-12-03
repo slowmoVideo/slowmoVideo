@@ -26,15 +26,15 @@ public:
     CollectingTarget(RenderTask_sV *task) : AbstractRenderTarget_sV(task) {}
     void openRenderTarget() override {}
     void closeRenderTarget() override { closed = true; }
-    void slotConsumeFrame(const QImage &image, const int frameNumber) override
+    void slotConsumeFrame(const cv::Mat &image, const int frameNumber) override
     {
-        frames.append(image);
+        frames.append(image.clone());
         numbers.append(frameNumber);
         if (stopAfter > 0 && frames.size() == stopAfter) {
             renderTask()->slotStopRendering();
         }
     }
-    QList<QImage> frames;
+    QList<cv::Mat> frames;
     QList<int> numbers;
     int stopAfter = 0;
     bool closed = false;
@@ -57,7 +57,7 @@ std::unique_ptr<Project_sV> makeProject(const QString &clip, const QString &proj
 }
 
 /// Renders the whole curve at 25 fps with \c threads workers
-QList<QImage> render(Project_sV *project, int threads, MotionblurType blur, int stopAfter = 0,
+QList<cv::Mat> render(Project_sV *project, int threads, MotionblurType blur, int stopAfter = 0,
                      QString *endSignal = nullptr)
 {
     RenderTask_sV task(project);
@@ -207,7 +207,7 @@ void TestRender_sV::slotTestWorkersSameOutput()
 {
     QFETCH(int, blur);
     // Each run with its own project, so that the second does not only take frames from the cache
-    QList<QList<QImage>> runs;
+    QList<QList<cv::Mat>> runs;
     for (int threads : { 1, 4 }) {
         std::unique_ptr<Project_sV> project = makeProject(
                     m_clip, m_dir.filePath(QString("same-%1-%2.sVproj").arg(blur).arg(threads)), blur >= 0);
@@ -216,14 +216,14 @@ void TestRender_sV::slotTestWorkersSameOutput()
     QCOMPARE(runs.at(0).size(), 50); // 2 s at 25 fps, the end excluded
     QCOMPARE(runs.at(1).size(), runs.at(0).size());
     for (int i = 0; i < runs.at(0).size(); i++) {
-        QVERIFY2(runs.at(0).at(i) == runs.at(1).at(i), qPrintable(QString("Frame %1 differs").arg(i)));
+        QVERIFY2(cv::norm(runs.at(0).at(i), runs.at(1).at(i), cv::NORM_INF) == 0, qPrintable(QString("Frame %1 differs").arg(i)));
     }
     if (blur == MotionblurType_Stacking) {
         // Blurred frames differ from the sharp ones
         std::unique_ptr<Project_sV> sharp = makeProject(m_clip, m_dir.filePath("sharp.sVproj"), false);
-        const QList<QImage> sharpFrames = render(sharp.get(), 4, MotionblurType_Stacking);
+        const QList<cv::Mat> sharpFrames = render(sharp.get(), 4, MotionblurType_Stacking);
         QCOMPARE(sharpFrames.size(), runs.at(0).size());
-        QVERIFY(sharpFrames.at(20) != runs.at(0).at(20));
+        QVERIFY(cv::norm(sharpFrames.at(20), runs.at(0).at(20), cv::NORM_INF) > 0);
     }
 }
 
@@ -244,7 +244,7 @@ void TestRender_sV::slotTestStopRender()
 {
     std::unique_ptr<Project_sV> project = makeProject(m_clip, m_dir.filePath("stop.sVproj"), false);
     QString end;
-    const QList<QImage> frames = render(project.get(), 4, MotionblurType_Stacking, 5, &end);
+    const QList<cv::Mat> frames = render(project.get(), 4, MotionblurType_Stacking, 5, &end);
     // The frames written so far stay, in order; exactly one end signal
     QCOMPARE(end, QString("stopped"));
     QVERIFY(frames.size() >= 5);

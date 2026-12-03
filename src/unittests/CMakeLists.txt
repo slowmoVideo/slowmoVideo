@@ -13,6 +13,7 @@ add_executable(UnitTests
   testCache_sV.cpp
   testInterpolation_sV.cpp
   testRender_sV.cpp
+  testBitDepth_sV.cpp
   testMediaSource_sV.cpp
   testAll.cpp
 )

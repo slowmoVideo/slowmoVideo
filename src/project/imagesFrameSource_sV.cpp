@@ -17,6 +17,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QtCore/QDebug>
 #include <QtGui/QImageReader>
 
+#include <opencv2/imgcodecs.hpp>
+
 ImagesFrameSource_sV::ImagesFrameSource_sV(Project_sV *project, QStringList images) noexcept(false) :
     AbstractFrameSource_sV(project),
     m_fps(24, 1)
@@ -74,13 +76,26 @@ const Fps_sV* ImagesFrameSource_sV::fps() const
     return &m_fps;
 }
 
-QImage ImagesFrameSource_sV::readFrame(int64_t frame) noexcept(false)
+cv::Mat ImagesFrameSource_sV::readFrame(int64_t frame) noexcept(false)
 {
-    QImage image(m_imagesList.at(int(frame)));
-    if (image.isNull()) {
+    // 8 or 16 bit (PNG, TIFF); like QImage before, the EXIF orientation is not applied
+    const cv::Mat image = cv::imread(m_imagesList.at(int(frame)).toStdString(),
+                                     cv::IMREAD_COLOR | cv::IMREAD_ANYDEPTH | cv::IMREAD_IGNORE_ORIENTATION);
+    if (image.empty()) {
         throw FrameSourceError(tr("Cannot read the image %1.").arg(m_imagesList.at(int(frame))));
     }
-    return image.convertToFormat(QImage::Format_RGB32);
+    cv::Mat bgr16;
+    switch (image.depth()) {
+    case CV_8U:
+        image.convertTo(bgr16, CV_16U, 257);
+        break;
+    case CV_16U:
+        bgr16 = image;
+        break;
+    default:
+        image.convertTo(bgr16, CV_16U, image.depth() == CV_32F || image.depth() == CV_64F ? 65535 : 1);
+    }
+    return bgr16;
 }
 
 ProxyBuilder_sV *ImagesFrameSource_sV::createProxyBuilder()

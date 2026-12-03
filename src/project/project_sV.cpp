@@ -25,6 +25,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "diskCache_sV.h"
 #include "videoFrameSource_sV.h"
 #include "imagesFrameSource_sV.h"
+#include "../media/mediaSource_sV.h"
 
 
 #include <cmath>
@@ -383,7 +384,7 @@ QList<int> Project_sV::FramePlan::sourceFrames(int framesCount) const
     return frames;
 }
 
-QImage Project_sV::renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat Project_sV::renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false)
 {
     if (plan.blur) {
         try {
@@ -395,7 +396,7 @@ QImage Project_sV::renderFrame(const FramePlan &plan, const RenderPreferences_sV
 
 QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
 {
-    return renderFrame(planFrame(outTime, prefs), prefs);
+    return toQImage(renderFrame(planFrame(outTime, prefs), prefs));
 }
 
 

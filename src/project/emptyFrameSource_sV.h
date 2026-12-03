@@ -29,7 +29,7 @@ public:
     QImage previewFrame(const uint) override { return QImage(); }
 
 protected:
-    QImage readFrame(int64_t) override { return QImage(); }
+    cv::Mat readFrame(int64_t) override { return cv::Mat(); }
 
 private:
     Fps_sV m_fps;

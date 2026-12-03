@@ -42,6 +42,7 @@ public slots:
 
 private:
     QCheckBox *m_skipExisting; ///< Image sequence: keep existing frames (#47)
+    QCheckBox *m_sixteenBit;   ///< Image sequence: 16-bit PNG/TIFF (spec 006, 6c)
     Ui::RenderingDialog *ui;
 
     Project_sV *m_project;

@@ -36,7 +36,7 @@ public:
 
     std::shared_ptr<const cv::Mat> frame(int n) override
     {
-        return std::make_shared<const cv::Mat>(Interpolator_sV::toMat(m_project->frameSource()->frameAt(n, m_size)));
+        return std::make_shared<const cv::Mat>(Interpolator_sV::toFloat(m_project->frameSource()->frameMat(n, m_size)));
     }
 
     std::shared_ptr<const cv::Mat> flow(int from, int to) override
@@ -101,12 +101,27 @@ cv::Mat Interpolator_sV::interpolateMat(Project_sV *project, double frame, Inter
     }
 }
 
-QImage Interpolator_sV::interpolate(Project_sV *project, float frame, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat Interpolator_sV::toFloat(const cv::Mat &bgr16)
+{
+    CV_Assert(bgr16.type() == CV_16UC3);
+    cv::Mat result;
+    bgr16.convertTo(result, CV_32F, 1.0 / 65535);
+    return result;
+}
+
+cv::Mat Interpolator_sV::to16(const cv::Mat &mat)
+{
+    cv::Mat result;
+    mat.convertTo(result, CV_16U, 65535); // rounds and saturates
+    return result;
+}
+
+cv::Mat Interpolator_sV::interpolate(Project_sV *project, float frame, const RenderPreferences_sV &prefs) noexcept(false)
 {
     // On a source frame (within the core's tolerance): the decoded frame as it is
     const int nearest = qRound(frame);
     if (qAbs(frame - nearest) <= .001f && nearest >= 0 && nearest < int(project->frameSource()->framesCount())) {
-        return project->frameSource()->frameAt(nearest, prefs.size);
+        return project->frameSource()->frameMat(nearest, prefs.size);
     }
-    return toImage(interpolateMat(project, frame, prefs.interpolation, prefs.size, prefs.stop));
+    return to16(interpolateMat(project, frame, prefs.interpolation, prefs.size, prefs.stop));
 }

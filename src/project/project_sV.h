@@ -24,6 +24,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QtCore/QFile>
 #include <QtCore/QDir>
 #include <QtGui/QImage>
+#include <opencv2/core.hpp>
 #include <QThread>
 
 class ProjectPreferences_sV;
@@ -183,9 +184,9 @@ public:
       \throws Error_sV if \c outTime is outside the curve
       */
     FramePlan planFrame(qreal outTime, const RenderPreferences_sV &prefs) const noexcept(false);
-    /// Renders a planned frame; thread-safe
-    QImage renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false);
-    /// planFrame() and renderFrame()
+    /// Renders a planned frame as \c CV_16UC3 (BGR); thread-safe
+    cv::Mat renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false);
+    /// planFrame() and renderFrame(), rounded to 8 bit (render preview)
     QImage render(qreal outTime, RenderPreferences_sV prefs);
 
     std::shared_ptr<const FlowField_sV> requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false);

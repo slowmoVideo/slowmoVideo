@@ -123,6 +123,15 @@ Parallel rendering and motion blur (spec 006, batch 6b):
 * Changed: Stopping a render no longer waits for the frames in progress: workers stop before computing more optical flow, and rendering ends within about 0.3 s (H.264 then takes up to 1 s more to encode the frames the encoder holds)
 * Fixed: Stacked motion blur near the end of the source could ask for a position after the last frame and stop the render with an error
 
+16 bit from source to output (spec 006, batch 6c):
+
+* Changed: Frames stay at 16 bit per channel from decoding to the output; 10- and 12-bit sources keep their precision. A 10-bit gradient rendered to ProRes keeps its 877 luma levels instead of 256 (no new banding), also in interpolated frames (#188)
+* Added: "HEVC/H.265 10 bit" video preset (`--codec hevc10`)
+* Added: Image sequences can be written as 16-bit PNG or TIFF ("16 bit per channel" in the render dialog, `render --depth 16`); other formats stay 8 bit
+* Fixed: Image sequences with a `.tif` pattern failed where Qt has no TIFF plugin; TIFF is now written with OpenCV
+* Changed: Image sequence sources are read with OpenCV, so 16-bit PNG and TIFF sources keep their 16 bit
+* Changed: Decoded frames take 1.5× the memory in the cache (16 instead of 8 bit per channel; the cache budget is unchanged)
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

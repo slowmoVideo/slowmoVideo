@@ -41,7 +41,7 @@ public:
     void closeRenderTarget() noexcept(false);
 
 public slots:
-    void slotConsumeFrame(const QImage &image, const int frameNumber);
+    void slotConsumeFrame(const cv::Mat &image, const int frameNumber) override;
 
 private:
     QString m_filename;

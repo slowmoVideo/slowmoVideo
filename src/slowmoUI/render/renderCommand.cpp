@@ -133,12 +133,13 @@ int render(const QStringList &arguments)
     parser.addPositionalArgument("project", QObject::tr("Project file (.sVproj)"), "[<project>]");
 
     QCommandLineOption optVideo("video", QObject::tr("Render to this video file."), "file");
-    QCommandLineOption optCodec("codec", QObject::tr("Video codec: h264, hevc, prores or ffv1 (default: from the project, else h264)."), "codec");
+    QCommandLineOption optCodec("codec", QObject::tr("Video codec: h264, hevc, hevc10, prores or ffv1 (default: from the project, else h264)."), "codec");
     QCommandLineOption optCodecOptions("codec-options", QObject::tr(
         "Encoder options on top of the codec preset, e.g. crf=16:preset=slow."), "options");
     QCommandLineOption optImages("images", QObject::tr("Render an image sequence into this folder."), "folder");
     QCommandLineOption optPattern("pattern", QObject::tr("File name of the images, %1 is the frame number (default: rendered-%1.png)."), "pattern");
     QCommandLineOption optSkip("skip-existing", QObject::tr("Images: keep frames that exist and render only the missing ones."));
+    QCommandLineOption optDepth("depth", QObject::tr("Images: bits per channel, 8 or 16 (16 for PNG and TIFF)."), "bits");
     QCommandLineOption optFps("fps", QObject::tr("Output frame rate, e.g. 25, 29.97 or 30000/1001."), "fps");
     QCommandLineOption optSize("size", QObject::tr("Frame size: original or small."), "size");
     QCommandLineOption optThreads("threads", QObject::tr("Number of frames rendered in parallel (default: one per core)."), "n");
@@ -151,7 +152,7 @@ int render(const QStringList &arguments)
     QCommandLineOption optInput("input", QObject::tr("Without a project: the video to slow down."), "video");
     QCommandLineOption optSpeed("speed", QObject::tr("With --input: playback speed, e.g. 0.25 for 4× slower (default: 0.5)."), "factor");
     QCommandLineOption optVerbose("verbose", QObject::tr("Show debug output."));
-    parser.addOptions({ optVideo, optCodec, optCodecOptions, optImages, optPattern, optSkip, optFps, optSize, optThreads,
+    parser.addOptions({ optVideo, optCodec, optCodecOptions, optImages, optPattern, optSkip, optDepth, optFps, optSize, optThreads,
                         optInterpolation, optMotionBlur, optStart, optEnd, optInput, optSpeed,
                         optVerbose });
 
@@ -182,7 +183,7 @@ int render(const QStringList &arguments)
         bool known;
         MediaSink_sV::presetFromId(parser.value(optCodec), &known);
         if (!known) {
-            throw Usage(QObject::tr("Unknown codec %1; use h264, hevc, prores or ffv1.").arg(parser.value(optCodec)));
+            throw Usage(QObject::tr("Unknown codec %1; use h264, hevc, hevc10, prores or ffv1.").arg(parser.value(optCodec)));
         }
     }
     if (parser.isSet(optCodecOptions)) {
@@ -259,6 +260,13 @@ int render(const QStringList &arguments)
     }
     if (parser.isSet(optSkip)) {
         prefs->imagesSkipExisting() = true;
+    }
+    if (parser.isSet(optDepth)) {
+        const QString bits = parser.value(optDepth);
+        if (bits != "8" && bits != "16") {
+            throw Usage(QObject::tr("Invalid image depth \"%1\"; use 8 or 16").arg(bits));
+        }
+        prefs->imagesSixteenBit() = bits == "16";
     }
     if (parser.isSet(optFps)) {
         try {

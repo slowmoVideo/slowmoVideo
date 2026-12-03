@@ -97,6 +97,11 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
                                   "continue an interrupted render. Delete the files to render them again."));
     m_skipExisting->setChecked(m_project->preferences()->imagesSkipExisting());
     ui->groupImages->layout()->addWidget(m_skipExisting);
+    m_sixteenBit = new QCheckBox(tr("16 bit per channel (PNG and TIFF)"), ui->groupImages);
+    m_sixteenBit->setToolTip(tr("Keeps the precision of 10-bit sources and of interpolated frames "
+                                "(no banding in gradients). Other image formats are written with 8 bit."));
+    m_sixteenBit->setChecked(m_project->preferences()->imagesSixteenBit());
+    ui->groupImages->layout()->addWidget(m_sixteenBit);
 
     // FPS
     QString fps = QVariant(m_project->preferences()->renderFPS().fps()).toString();
@@ -258,6 +263,7 @@ void RenderingDialog::slotSaveSettings()
     m_project->preferences()->imagesOutputDir() = imagesOutputDir;
     m_project->preferences()->imagesFilenamePattern() = imagesFilenamePattern;
     m_project->preferences()->imagesSkipExisting() = m_skipExisting->isChecked();
+    m_project->preferences()->imagesSixteenBit() = m_sixteenBit->isChecked();
     m_project->preferences()->videoFilename() = ui->videoOutputFile->text();
     m_project->preferences()->videoCodec() = ui->vcodec->currentData().toString();
     m_project->preferences()->videoCodecOptions() = ui->codecOptions->text().trimmed();

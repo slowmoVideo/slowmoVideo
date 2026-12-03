@@ -120,6 +120,7 @@ RenderTask_sV *RenderTask_sV::fromProjectPreferences(Project_sV *project) noexce
         renderTarget->setFilenamePattern(prefs->imagesFilenamePattern());
         renderTarget->setTargetDir(prefs->imagesOutputDir());
         renderTarget->setSkipExisting(prefs->imagesSkipExisting());
+        renderTarget->setSixteenBit(prefs->imagesSixteenBit());
         task->setRenderTarget(renderTarget);
     } else {
         exportVideoRenderTarget *renderTarget = new exportVideoRenderTarget(task);
@@ -225,7 +226,8 @@ void RenderTask_sV::setTimeRange(QString start, QString end)
 
 QSize RenderTask_sV::resolution()
 {
-    return const_cast<Project_sV*>(m_project)->frameSource()->frameAt(0, m_prefs.size).size();
+    const cv::Mat frame = const_cast<Project_sV*>(m_project)->frameSource()->frameMat(0, m_prefs.size);
+    return QSize(frame.cols, frame.rows);
 }
 
 #pragma mark - 
@@ -243,7 +245,7 @@ struct RenderJob {
 };
 /// A worker's result
 struct RenderResult {
-    QImage image;
+    cv::Mat image;      ///< CV_16UC3
     QString error;      ///< Not empty if rendering failed
     bool skipped = false; ///< The target has the frame already (#47)
 };

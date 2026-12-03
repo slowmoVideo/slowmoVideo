@@ -33,6 +33,8 @@ public:
     QString& imagesFilenamePattern();
     /// Image sequence: do not render frames whose file already exists (#47)
     bool& imagesSkipExisting();
+    /// PNG and TIFF frames with 16 bit per channel (spec 006, 6c)
+    bool& imagesSixteenBit();
     /// The user was told that the source has a variable frame rate (spec 004, R3)
     bool& vfrNoticeShown();
     QString& videoFilename();
@@ -65,6 +67,7 @@ private:
     QString m_imagesOutputDir;
     QString m_imagesFilenamePattern;
     bool m_imagesSkipExisting;
+    bool m_imagesSixteenBit;
     bool m_vfrNoticeShown;
     QString m_videoFilename;
     QString m_vcodec;

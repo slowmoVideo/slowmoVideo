@@ -24,7 +24,8 @@ class AbstractFrameSource_sV;
 #define SLOWMOPROJECT_VERSION_MAJOR 2
 #define SLOWMOPROJECT_VERSION_MINOR 9
 // 2.9: renderInterpolationType by name (fast, blend, nearest) instead of number; motion blur
-//      convolution (renderMotionblurType 10) removed, read as stacking (spec 006)
+//      convolution (renderMotionblurType 10) removed, read as stacking; imagesDepth (8 or
+//      16 bit; spec 006)
 // 2.8: <cache> (project ID, cache next to project, old cache answered; spec 005),
 //      snapToFrames and imagesSkipExisting (spec 003)
 

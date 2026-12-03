@@ -14,6 +14,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "mediaError_sV.h"
 
 #include <QImage>
+#include <opencv2/core.hpp>
 #include <QList>
 #include <QPair>
 #include <QSize>
@@ -32,7 +33,7 @@ the Free Software Foundation, either version 3 of the License, or
 class MediaSink_sV
 {
 public:
-    enum Preset { H264, HEVC, ProRes, FFV1 };
+    enum Preset { H264, HEVC, HEVC10, ProRes, FFV1 };
 
     /// Encoder, pixel format and options of a preset
     struct EncoderSettings {
@@ -81,6 +82,14 @@ public:
 
     /// Encodes the next frame; it is scaled if its size differs. Throws MediaError_sV.
     void write(const QImage &image) noexcept(false);
+    /**
+      Encodes the next frame from 16-bit BGR (\c CV_16UC3). Encoders with more than 8 bit per
+      component (ProRes, HEVC 10 bit) get the 16-bit values; 8-bit encoders get the frame
+      rounded to 8 bit first, as write(QImage) (spec 006, 6c).
+      */
+    void write(const cv::Mat &bgr16) noexcept(false);
+    /// Bits per component of the encoder's pixel format
+    int bitDepth() const;
     /// Flushes the encoder and writes the end of the file. Throws MediaError_sV.
     void finish() noexcept(false);
     int64_t framesWritten() const;

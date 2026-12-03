@@ -12,7 +12,10 @@ the Free Software Foundation, either version 3 of the License, or
 #include "cacheLocation_sV.h"
 #include "cache_sV.h"
 #include "project_sV.h"
+#include "../media/mediaSource_sV.h"
 #include "../media/proxy_sV.h"
+
+#include <opencv2/imgproc.hpp>
 
 #include <QPainter>
 #include <QTimer>
@@ -60,27 +63,37 @@ QString AbstractFrameSource_sV::cacheKeyPrefix() const
 
 QImage AbstractFrameSource_sV::frameAt(const uint frame, const FrameSize size) noexcept(false)
 {
+    const cv::Mat mat = frameMat(frame, size);
+    return mat.empty() ? QImage() : toQImage(mat);
+}
+
+cv::Mat AbstractFrameSource_sV::frameMat(const uint frame, const FrameSize size) noexcept(false)
+{
     if (frameSize().isEmpty()) {
-        return QImage(); // empty source
+        return cv::Mat(); // empty source
     }
     if (int64_t(frame) >= framesCount()) {
         throw Error_sV(tr("Frame %1 does not exist; the source has %2 frames.").arg(frame).arg(framesCount()));
     }
     // Memory tier of the cache (spec 005, 5b), shared with other projects on the same source
     const QString key = cacheKeyPrefix() + QString::number(frame) + (size == FrameSize_Small ? ":s" : ":o");
-    std::shared_ptr<const QImage> image = Cache_sV::instance().getOrCompute<QImage>(key, [&]() {
-        QImage result;
+    std::shared_ptr<const cv::Mat> image = Cache_sV::instance().getOrCompute<cv::Mat>(key, [&]() {
+        cv::Mat result;
         if (size == FrameSize_Small) {
-            result = frameAt(frame, FrameSize_Orig).scaled(smallSize(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            const QSize small = smallSize();
+            cv::resize(frameMat(frame, FrameSize_Orig), result, cv::Size(small.width(), small.height()), 0, 0,
+                       cv::INTER_AREA);
         } else {
             QMutexLocker lock(&m_frameMutex); // decoders are not thread-safe
             result = readFrame(frame);
         }
-        if (result.isNull()) {
+        if (result.empty()) {
             throw Error_sV(tr("Frame %1 could not be read.").arg(frame));
         }
-        return std::make_shared<const QImage>(result);
-    }, [](const QImage &img) { return qint64(img.sizeInBytes()); });
+        CV_Assert(result.type() == CV_16UC3);
+        return std::make_shared<const cv::Mat>(result);
+    }, [](const cv::Mat &mat) { return qint64(mat.total() * mat.elemSize()); });
+    // Shares the pixels with the cache; callers must not write to it
     return *image;
 }
 
