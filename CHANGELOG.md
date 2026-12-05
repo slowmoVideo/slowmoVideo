@@ -152,6 +152,7 @@ Usability, batch 2 (spec 003):
 * Added: Video renders can be continued (#47). MP4 and MOV are written in fragments while rendering, so a crash or power loss leaves a file that plays up to the last two seconds; when the render ends (or is stopped) the file is copied into a regular MP4/MOV with the index at the start. If the curve and settings are unchanged, the render dialog offers to continue an interrupted render, and `slowmoVideo render --resume` does the same
 * Changed: H.264 and HEVC renders have a keyframe at least every 2 s (closed groups of pictures), so that an interrupted render can be continued
 * Fixed: A custom render section set in the render dialog was ignored; the whole curve was rendered
+* Changed: libsvflow and the flow tools print nothing; filling gaps in a flow no longer prints two lines per pixel
 
 Packaging (spec 002):
 

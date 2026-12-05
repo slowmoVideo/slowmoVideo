@@ -1,7 +1,6 @@
 #include "flowTools_sV.h"
 #include <cmath>
 #include <cassert>
-#include <iostream>
 
 //#define DEBUG
 
@@ -90,9 +89,7 @@ void FlowTools_sV::refillLine(FlowField_sV &field, const Kernel_sV &kernel,
             }
         }
         if (weight > 0) {
-            std::cout << "Before: " << field.rx(x,y);
             field.rx(x,y) = valX/weight;
-            std::cout << ", Afterwards: " << field.rx(x,y) << std::endl;
             field.ry(x,y) = valY/weight;
         }
 
