@@ -18,6 +18,8 @@ private slots:
     void slotTestOldProjects_data();
     void slotTestOldProjects();
     void slotTestEditedFlow();
+    void slotTestPlaybackPositions();
+    void slotTestPreviewInterpolator();
 
 private:
     QTemporaryDir m_dir;

@@ -41,7 +41,13 @@ RenderPreview::~RenderPreview()
 
 void RenderPreview::load(Project_sV *project)
 {
+    if (m_future.isRunning()) {
+        // The preview of the previous project is not shown (F19); it still uses that project.
+        m_future.waitForFinished();
+    }
+    m_future = QFuture<QImage>(); // a pending finished() of the old preview is ignored
     m_project = project;
+    ui->imageDisplay->clearImage();
 }
 
 void RenderPreview::notify(const QString message)
@@ -89,6 +95,9 @@ void RenderPreview::slotRenderAt(qreal time)
 
 void RenderPreview::slotUpdateImage()
 {
+    if (m_future.resultCount() == 0) {
+        return; // the preview of a previous project, or it failed
+    }
     ui->imageDisplay->loadImage(m_future.result());
     repaint();
     notify(tr("Preview rendering finished."));

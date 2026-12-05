@@ -23,6 +23,7 @@ add_library(sVproj STATIC
   abstractFlowSource_sV.cpp
   flowSourceOpenCV_sV.cpp
   interpolator_sV.cpp
+  previewInterpolator_sV.cpp
   shutterFunction_sV.cpp
   shutterFunctionList_sV.cpp
   shutterPreset_sV.cpp

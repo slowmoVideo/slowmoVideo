@@ -11,6 +11,7 @@ add_executable(slowmoVideo
   render/renderCommand.cpp
   frameMonitor.cpp
   renderPreview.cpp
+  playback.cpp
   dialogues/newProjectDialog.cpp
   dialogues/preferencesDialog.cpp
   dialogues/projectPreferencesDialog.cpp

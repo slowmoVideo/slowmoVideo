@@ -35,6 +35,8 @@ public:
 public slots:
     /// Loads the given image; does \em not call repaint()!
     void loadImage(const QImage img);
+    /// Shows no image (e.g. after loading another project)
+    void clearImage();
     /// Loads the overlay that will be painted over the image; does \em not call repaint() either.
     /// \return \c false if the image sizes do not match
     bool loadOverlay(const QImage img);

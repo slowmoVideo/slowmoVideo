@@ -263,10 +263,7 @@ void RenderTask_sV::slotContinueRendering()
     m_nextFrameTime = m_project->snapToOutFrame(m_timeStart, false, m_prefs.fps(), &framesBefore);
     qDebug() << "Frame snapping in from " << m_timeStart << " to " << m_nextFrameTime;
     Q_ASSERT(int((m_nextFrameTime - m_project->nodes()->startTime()) * m_prefs.fps().fps() + .5) == framesBefore);
-    QList<qreal> times;
-    for (qreal t = m_nextFrameTime; t < m_timeEnd; t += 1/m_prefs.fps().fps()) {
-        times << t;
-    }
+    const QList<qreal> times = Project_sV::outputTimes(m_nextFrameTime, m_timeEnd, m_prefs.fps());
     const int framesTotal = times.size();
     setupProgress(tr("Rendering Slow-Mo …"), qMax(1, framesTotal));
     auto outputFrame = [&](int index) {

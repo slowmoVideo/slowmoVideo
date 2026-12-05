@@ -28,6 +28,11 @@ FrameMonitor::~FrameMonitor()
     delete ui;
 }
 
+void FrameMonitor::slotClear()
+{
+    ui->imageDisplay->clearImage();
+}
+
 void FrameMonitor::slotLoadImage(const QImage &image)
 {
     if (!image.isNull()) {

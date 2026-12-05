@@ -14,6 +14,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "canvas.h"
 #include "frameMonitor.h"
 #include "renderPreview.h"
+#include "playback.h"
 #include "dialogues/flowExaminer.h"
 #include "../project/project_sV.h"
 #include "../libgui/combinedShortcuts.h"
@@ -94,6 +95,13 @@ private:
     QAction *m_aToolSelect;
     QAction *m_aToolMove;
     QActionGroup *m_toolGroup;
+
+    /// Timeline preview (spec 003 B14)
+    Playback *m_playback;
+    QAction *m_aPlay;
+    QAction *m_aSmoothPreview;
+    void createPlayback();
+    void updatePlayAction(bool playing);
 
     /// Progress of the preview (proxy) pass, in the status bar
     QProgressBar *m_previewProgress;

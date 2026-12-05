@@ -57,6 +57,12 @@ void ImageDisplay::loadImage(const QImage img)
         m_image = img;
     }
 }
+void ImageDisplay::clearImage()
+{
+    m_image = QImage();
+    clearOverlay();
+    update();
+}
 const QImage& ImageDisplay::image() const
 {
     return m_image;

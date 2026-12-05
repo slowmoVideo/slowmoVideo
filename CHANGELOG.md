@@ -146,6 +146,9 @@ Usability, batch 2 (spec 003):
 * Fixed: The shutter function plot could crash or hang the dialog
 * Changed: The render dialog explains every option and marks the recommended ones; the Optical Flow tab is removed (nothing to set; the cache is under Project → Cache); "16 bit" is only enabled for PNG and TIFF patterns
 * Changed: Preferences and project settings explain their options and defaults
+* Added: Timeline preview (#177): Space or the Play button plays the curve from the playhead in real time at the render frame rate, with a playhead line on the canvas; clicking or dragging below the curve moves it. The source position of each frame is the same as when rendering
+* Added: "Smooth preview" plays interpolated preview frames (Fast interpolation on the proxies, computed ahead in a background thread); frames that are not ready in time are shown without interpolation
+* Fixed: A new or opened project clears the input, curve and render preview monitors, and a render preview of the previous project no longer appears or crashes
 
 Packaging (spec 002):
 

@@ -185,6 +185,14 @@ public:
       \throws Error_sV if \c outTime is outside the curve
       */
     FramePlan planFrame(qreal outTime, const RenderPreferences_sV &prefs) const noexcept(false);
+    /**
+      Source position (frames) of the output frame at \c outTime, as in planFrame(), without the
+      shutter function; safe to call while rendering (timeline preview, spec 003 B14).
+      \c outTime is clamped to the curve.
+      */
+    float sourceFrameAt(qreal outTime) const;
+    /// Output times of the frames from \c snappedStart (see snapToOutFrame()) to before \c end
+    static QList<qreal> outputTimes(qreal snappedStart, qreal end, const Fps_sV &fps);
     /// Renders a planned frame as \c CV_16UC3 (BGR); thread-safe
     cv::Mat renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false);
     /// planFrame() and renderFrame(), rounded to 8 bit (render preview)
@@ -238,6 +246,7 @@ private:
     ShutterFunctionList_sV *m_shutterFunctions;
 
     qreal sourceTimeToFrame(qreal time) const;
+    float clampedSourceTime(qreal outTime) const;
 
     void init();
 

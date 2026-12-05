@@ -15,6 +15,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "mainwindow.h"
 #include "tagAddDialog.h"
 #include "shutterFunctionDialog.h"
+#include "project/segment_sV.h"
 #include "project/shutterFunction_sV.h"
 #include "project/shutterFunctionList_sV.h"
 #include "lib/bezierTools_sV.h"
@@ -566,6 +567,22 @@ void Canvas::paintEvent(QPaintEvent *)
         prev = &m_nodes->at(i);
     }
 
+    // Playhead (spec 003 B14)
+    if (m_playhead >= 0) {
+        const int x = convertTimeToCanvas(Node_sV(m_playhead, m_t0.y())).x();
+        if (x >= m_distLeft && x < width() - m_distRight) {
+            const QColor playheadCol(255, 90, 40);
+            davinci.setPen(QPen(playheadCol, 1));
+            davinci.drawLine(x, m_distTop, x, height()-1 - m_distBottom);
+            const int y = height()-1 - m_distBottom;
+            QPolygon marker;
+            marker << QPoint(x-6, y+12) << QPoint(x+6, y+12) << QPoint(x, y);
+            davinci.setBrush(playheadCol);
+            davinci.drawPolygon(marker);
+            davinci.setBrush(Qt::NoBrush);
+        }
+    }
+
     // Speeds of both segments next to a dragged node (#1)
     if (m_mode == ToolMode_Select && m_states.nodesMoved && !m_states.moveAborted
             && m_states.initialButtons.testFlag(Qt::LeftButton)
@@ -622,6 +639,28 @@ void Canvas::mousePressEvent(QMouseEvent *e)
     if (m_states.initialContextObject != nullptr) {
         qDebug() << "Mouse pressed. Context: " << typeid(*m_states.initialContextObject).name();
     }
+
+    // On the time axis, objectsNear() finds the segment above the click
+    m_scrubbing = e->button() == Qt::LeftButton && onTimeAxis(e->pos())
+            && (m_states.initialContextObject == nullptr
+                || dynamic_cast<const Segment_sV*>(m_states.initialContextObject) != nullptr);
+    if (m_scrubbing) {
+        emit playheadRequested(convertCanvasToTime(e->pos()).x());
+    }
+}
+
+bool Canvas::onTimeAxis(const QPoint &pos) const
+{
+    return pos.x() >= m_distLeft && pos.x() < width() - m_distRight
+            && pos.y() >= height()-1 - m_distBottom && pos.y() < height();
+}
+
+void Canvas::slotSetPlayhead(qreal outTime)
+{
+    if (outTime != m_playhead) {
+        m_playhead = outTime;
+        update();
+    }
 }
 
 void Canvas::mouseMoveEvent(QMouseEvent *e)
@@ -632,7 +671,9 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
     m_states.prevMousePos = e->pos();
     m_states.prevModifiers = e->modifiers();
 
-    if (e->buttons().testFlag(Qt::LeftButton)) {
+    if (m_scrubbing && e->buttons().testFlag(Qt::LeftButton)) {
+        emit playheadRequested(convertCanvasToTime(e->pos()).x());
+    } else if (e->buttons().testFlag(Qt::LeftButton)) {
 
         Node_sV diff = convertCanvasToTime(e->pos()) - convertCanvasToTime(m_states.initialMousePos);
 #ifdef DEBUG_C
@@ -739,6 +780,10 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
 
 void Canvas::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_scrubbing) {
+        m_scrubbing = false;
+        return;
+    }
     if (m_states.initialButtons.testFlag(Qt::LeftButton)) {
         if (!m_states.moveAborted) {
             switch (m_mode) {

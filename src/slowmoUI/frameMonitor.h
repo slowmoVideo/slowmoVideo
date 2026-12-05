@@ -31,6 +31,8 @@ public:
 
 public slots:
     void slotLoadImage(const QImage &image);
+    /// Shows no frame
+    void slotClear();
 
 private:
     Ui::FrameMonitor *ui;

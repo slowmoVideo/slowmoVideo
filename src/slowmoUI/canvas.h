@@ -109,6 +109,9 @@ public:
     const QPointF prevMouseTime() const;
     const float prevMouseInFrame() const;
 
+    /// Output time of the playhead (spec 003 B14); negative if none is shown
+    qreal playhead() const { return m_playhead; }
+
 public slots:
     void slotAbort(Canvas::Abort abort);
     void slotAddTag();
@@ -116,6 +119,8 @@ public slots:
     void slotSetToolMode(Canvas::ToolMode mode);
     /// Nodes and tags were replaced (undo/redo)
     void slotCurveRestored();
+    /// Moves the playhead line to the given output time (negative hides it)
+    void slotSetPlayhead(qreal outTime);
 
 signals:
     void signalMouseInputTimeChanged(qreal frame);
@@ -125,6 +130,8 @@ signals:
     void curveViewChanged();
     /// The user wants to edit the optical flow between source frames frame and frame+1
     void signalEditFlow(int frame);
+    /// The user clicked or dragged on the time axis below the curve
+    void playheadRequested(qreal outTime);
 
 protected:
     void paintEvent(QPaintEvent *);
@@ -144,6 +151,9 @@ private:
     bool m_mouseWithinWidget;
     int m_distLeft;
     int m_distBottom;
+    qreal m_playhead = -1;
+    bool m_scrubbing = false; ///< Dragging the playhead on the time axis
+    bool onTimeAxis(const QPoint &pos) const;
     int m_distRight;
     int m_distTop;
     Node_sV m_t0;    ///< Viewport, bottom left

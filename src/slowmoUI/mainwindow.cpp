@@ -17,6 +17,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QPushButton>
 #include <QProgressBar>
 #include <QStatusBar>
+#include <QStyle>
 
 #include <QDir>
 #include <QFileDialog>
@@ -79,6 +80,7 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     
     createActions();
     createDockWindows();
+    createPlayback();
 
     m_previewProgress = new QProgressBar(this);
     m_previewProgress->setMaximumWidth(200);
@@ -113,6 +115,7 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
 
 MainWindow::~MainWindow()
 {
+    m_playback->stop();
     delete ui;
     delete m_wInputMonitor;
     delete m_wCurveMonitor;
@@ -247,6 +250,59 @@ void MainWindow::createDockWindows()
         ui->menuView->insertAction(beforeDebug, dock->toggleViewAction());
     }
     ui->menuView->insertSeparator(beforeDebug);
+}
+
+void MainWindow::createPlayback()
+{
+    m_playback = new Playback(this);
+    m_playback->setProject(m_project);
+
+    m_aPlay = new QAction(this);
+    m_aPlay->setShortcut(QKeySequence(Qt::Key_Space));
+    m_aPlay->setShortcutContext(Qt::WindowShortcut);
+    updatePlayAction(false);
+    connect(m_aPlay, &QAction::triggered, this, [this]() {
+        if (m_playback->isPlaying()) {
+            m_playback->stop();
+        } else {
+            m_playback->play(m_wCanvas->playhead());
+        }
+    });
+
+    m_aSmoothPreview = new QAction(tr("Smooth p&review"), this);
+    m_aSmoothPreview->setCheckable(true);
+    m_aSmoothPreview->setChecked(m_settings.value("ui/smoothPreview", false).toBool());
+    m_aSmoothPreview->setToolTip(tr("Play with interpolated frames (Fast interpolation on the preview "
+                                    "frames) instead of the nearest source frame. Smoother, but needs "
+                                    "more processor time; frames that are not ready in time are shown "
+                                    "without interpolation. Off by default."));
+    m_playback->setSmooth(m_aSmoothPreview->isChecked());
+    connect(m_aSmoothPreview, &QAction::toggled, this, [this](bool on) {
+        m_settings.setValue("ui/smoothPreview", on);
+        m_playback->setSmooth(on);
+    });
+
+    QAction *beforeSnap = m_aSnapToFrames;
+    ui->menuView->insertAction(beforeSnap, m_aPlay);
+    ui->menuView->insertAction(beforeSnap, m_aSmoothPreview);
+    ui->menuView->insertSeparator(beforeSnap);
+    ui->mainToolBar->addAction(m_aPlay);
+    ui->mainToolBar->addAction(m_aSmoothPreview);
+    ui->mainToolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+
+    connect(m_wCanvas, &Canvas::playheadRequested, m_playback, &Playback::seek);
+    connect(m_playback, &Playback::positionChanged, m_wCanvas, &Canvas::slotSetPlayhead);
+    connect(m_playback, &Playback::frameReady, m_wCurveMonitor, &FrameMonitor::slotLoadImage);
+    connect(m_playback, &Playback::playingChanged, this, &MainWindow::updatePlayAction);
+    connect(m_playback, &Playback::statusMessage, statusBar(), &QStatusBar::showMessage);
+}
+
+void MainWindow::updatePlayAction(bool playing)
+{
+    m_aPlay->setIcon(style()->standardIcon(playing ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
+    m_aPlay->setText(playing ? tr("&Pause") : tr("&Play"));
+    m_aPlay->setToolTip(tr("Play the curve from the playhead in real time at the render frame rate "
+                           "(Space). Click below the curve, on the time axis, to move the playhead."));
 }
 
 void MainWindow::createEditMenu()
@@ -411,8 +467,13 @@ void MainWindow::loadProject(Project_sV *project)
     if (m_project != nullptr) {
         projTemp = m_project;
     }
+    m_playback->setProject(project);
     m_project = project;
     m_wCanvas->load(m_project);
+    m_wCanvas->slotSetPlayhead(-1);
+    // No frame of the previous project stays visible (F19)
+    m_wInputMonitor->slotClear();
+    m_wCurveMonitor->slotClear();
     m_wRenderPreview->load(m_project);
     m_wNodeDock->load(m_project);
     m_aSnapToFrames->setChecked(m_project->preferences()->snapToFrames());
@@ -624,7 +685,8 @@ void MainWindow::displayHelp(QPainter &davinci) const
             + tr("\nNavigation: [Shift] Scroll, Drag, [Ctrl] Scroll to zoom")
             + tr("\nAdd node: Click   Move nodes: Drag")
             + tr("\n  [Ctrl] Drag: one axis only   [Shift] Drag: no snapping to frames")
-            + tr("\nUndo: Ctrl+Z   Redo: Ctrl+Shift+Z");
+            + tr("\nUndo: Ctrl+Z   Redo: Ctrl+Shift+Z")
+            + tr("\nPlay/pause: Space   Move the playhead: click below the curve");
 
     QRect content;
     const QPoint topLeft(10, 10);
@@ -649,6 +711,9 @@ void MainWindow::slotForwardInputPosition(qreal frame)
 }
 void MainWindow::slotForwardCurveSrcPosition(qreal frame)
 {
+    if (m_playback->isPlaying()) {
+        return; // the curve monitor shows the playback
+    }
     if (0 <= frame && frame < m_project->frameSource()->framesCount()) {
         m_wCurveMonitor->slotLoadImage(m_project->frameSource()->previewFrame(qFloor(frame)));
     }

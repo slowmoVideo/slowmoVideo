@@ -3,6 +3,7 @@
 #include "../interpolation/frameInterpolator_sV.h"
 #include "../project/abstractFlowSource_sV.h"
 #include "../project/interpolator_sV.h"
+#include "../project/previewInterpolator_sV.h"
 #include "../project/project_sV.h"
 #include "../project/projectPreferences_sV.h"
 #include "../project/videoFrameSource_sV.h"
@@ -263,4 +264,74 @@ void TestInterpolation_sV::slotTestEditedFlow()
     // 8-bit conversions round trip
     const QImage frame = project.frameSource()->frameAt(3, FrameSize_Orig);
     QCOMPARE(Interpolator_sV::toImage(Interpolator_sV::toMat(frame)), frame.convertToFormat(QImage::Format_RGB32));
+}
+
+void TestInterpolation_sV::slotTestPlaybackPositions()
+{
+    // The timeline preview takes the source position of each output frame from the same code
+    // as rendering (spec 003 B14)
+    const QString clip = m_dir.filePath("playback.mp4");
+    makeClip(clip);
+    Project_sV project;
+    project.setProjectFilename(m_dir.filePath("playback.sVproj"));
+    project.loadFrameSource(new VideoFrameSource_sV(&project, clip));
+    // Slow motion, then faster than the source, then beyond the end of the source (clamped)
+    project.nodes()->add(Node_sV(0.4, 0));
+    project.nodes()->add(Node_sV(2.4, .3));
+    project.nodes()->add(Node_sV(2.8, .8));
+    project.nodes()->add(Node_sV(3.3, 1.5));
+
+    RenderPreferences_sV prefs;
+    prefs.fps() = Fps_sV(30, 1);
+    for (qreal from : { 0.4, 1.2345 }) {
+        const qreal snapped = project.snapToOutFrame(from, false, prefs.fps(), nullptr);
+        const QList<qreal> times = Project_sV::outputTimes(snapped, project.nodes()->endTime(), prefs.fps());
+        QVERIFY(times.size() > 20);
+        QVERIFY(qAbs(times.first() - from) < 1/30.);
+        for (qreal t : times) {
+            const float position = project.sourceFrameAt(t);
+            QCOMPARE(position, project.planFrame(t, prefs).sourceFrame);
+            QVERIFY(position >= 0 && position <= 24);
+        }
+    }
+    // Outside the curve: the nearest end
+    QCOMPARE(project.sourceFrameAt(0), project.sourceFrameAt(0.4));
+    QCOMPARE(project.sourceFrameAt(9), 24.f);
+}
+
+void TestInterpolation_sV::slotTestPreviewInterpolator()
+{
+    const QString clip = m_dir.filePath("preview.mp4");
+    makeClip(clip);
+    Project_sV project;
+    project.setProjectFilename(m_dir.filePath("preview.sVproj"));
+    project.setCacheNextToProject(true);
+    project.loadFrameSource(new VideoFrameSource_sV(&project, clip));
+    AbstractFrameSource_sV *source = project.frameSource();
+    source->initialize();
+    QTRY_VERIFY_WITH_TIMEOUT(source->initialized(), 60000);
+
+    QCOMPARE(PreviewInterpolator_sV::nearestIndex(source, 3.49), 3);
+    QCOMPARE(PreviewInterpolator_sV::nearestIndex(source, 3.5), 4);
+    QCOMPARE(PreviewInterpolator_sV::nearestIndex(source, -2), 0);
+    QCOMPARE(PreviewInterpolator_sV::nearestIndex(source, 100), 24);
+
+    PreviewInterpolator_sV preview(source);
+    // Whole frames are the proxy frames
+    QCOMPARE(preview.frameAt(3), source->previewFrame(3).convertToFormat(QImage::Format_RGB32));
+    QCOMPARE(preview.frameAt(100), source->previewFrame(24).convertToFormat(QImage::Format_RGB32));
+    QCOMPARE(PreviewInterpolator_sV::nearestFrame(source, 3.4), source->previewFrame(3));
+
+    // In between: close to the rendered frame (Fast interpolation of the source frames)
+    for (double position : { 3.5, 3.25, 10.7 }) {
+        const cv::Mat smooth = Interpolator_sV::toMat(preview.frameAt(position));
+        const cv::Mat rendered = Interpolator_sV::interpolateMat(&project, position, InterpolationType_Fast, FrameSize_Orig);
+        QCOMPARE(smooth.size(), rendered.size()); // 160×120: the proxy is not larger than the source
+        const double psnr = psnrInside(smooth, rendered, 8);
+        QVERIFY2(psnr > 28, qPrintable(QString("position %1: PSNR %2 dB").arg(position).arg(psnr)));
+        // and better than the nearest frame
+        const cv::Mat nearest = Interpolator_sV::toMat(PreviewInterpolator_sV::nearestFrame(source, position));
+        QVERIFY2(psnr > psnrInside(nearest, rendered, 8),
+                 qPrintable(QString("position %1: %2 dB").arg(position).arg(psnr)));
+    }
 }

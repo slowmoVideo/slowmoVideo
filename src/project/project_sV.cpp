@@ -308,6 +308,37 @@ void Project_sV::replaceRenderTask(RenderTask_sV *task)
 }
 
 
+float Project_sV::clampedSourceTime(qreal outTime) const
+{
+    float sourceTime = m_nodes->sourceTime(outTime);
+    if (sourceTime < 0) {
+        sourceTime = 0;
+    }
+    if (sourceTime > m_frameSource->maxTime()) {
+        sourceTime = m_frameSource->maxTime();
+    }
+    return sourceTime;
+}
+
+float Project_sV::sourceFrameAt(qreal outTime) const
+{
+    if (m_nodes->size() < 2) {
+        return 0;
+    }
+    outTime = qBound(m_nodes->startTime(), outTime, m_nodes->endTime());
+    return sourceTimeToFrame(clampedSourceTime(outTime));
+}
+
+QList<qreal> Project_sV::outputTimes(qreal snappedStart, qreal end, const Fps_sV &fps)
+{
+    // As the frames were rendered one after the other before 6b
+    QList<qreal> times;
+    for (qreal t = snappedStart; t < end; t += 1/fps.fps()) {
+        times << t;
+    }
+    return times;
+}
+
 Project_sV::FramePlan Project_sV::planFrame(qreal outTime, const RenderPreferences_sV &prefs) const noexcept(false)
 {
     if (outTime < m_nodes->startTime() || outTime > m_nodes->endTime()) {
@@ -320,15 +351,8 @@ Project_sV::FramePlan Project_sV::planFrame(qreal outTime, const RenderPreferenc
                        .arg(outTime).arg(m_nodes->startTime()).arg(m_nodes->endTime()));
     }
 
-    float sourceTime = m_nodes->sourceTime(outTime);
-    if (sourceTime < 0) {
-        sourceTime = 0;
-    }
-    if (sourceTime > m_frameSource->maxTime()) {
-        sourceTime = m_frameSource->maxTime();
-    }
-
-    float sourceFrame = sourceTimeToFrame(sourceTime);
+    const float sourceTime = clampedSourceTime(outTime);
+    const float sourceFrame = sourceTimeToFrame(sourceTime);
     FramePlan plan;
     plan.outTime = outTime;
     plan.sourceFrame = sourceFrame;
