@@ -1,0 +1,89 @@
+Experiment from spec 003, B16 (2026-12-05): decoding source frames in a separate thread
+during rendering. Measured and NOT kept (no gain; see specs/003-usability.md, B16 results).
+
+Apply with: git apply experiments/003-B16-decoder-thread.diff
+(made against commit 5eafce2, src/project/renderTask_sV.cpp)
+
+diff --git a/src/project/renderTask_sV.cpp b/src/project/renderTask_sV.cpp
+index 4c42dcf..b64d6bb 100644
+--- a/src/project/renderTask_sV.cpp
++++ b/src/project/renderTask_sV.cpp
+@@ -312,6 +312,38 @@ void RenderTask_sV::slotContinueRendering()
+     WorkQueue_sV<RenderJob> queue;
+     ReorderBuffer_sV<RenderResult> results;
+     std::vector<std::thread> workers;
++
++    // Source frames are decoded in their own thread, in order, into the cache before a job goes to
++    // the workers, so that decoding and writing overlap (003 B16)
++    WorkQueue_sV<RenderJob> decodeQueue;
++    std::atomic<qint64> msDecoding(0);
++    std::thread decoder;
++    if (failure.isEmpty()) {
++        decoder = std::thread([&]() {
++            QElapsedTimer timer;
++            RenderJob job;
++            while (decodeQueue.pop(job)) {
++                timer.start();
++                try {
++                    for (int f : job.plan.sourceFrames(int(m_project->frameSource()->framesCount()))) {
++                        m_project->frameSource()->frameMat(f, m_prefs.size);
++                    }
++                } catch (Error_sV &err) {
++                    RenderResult failed;
++                    failed.error = err.message();
++                    results.put(job.index, failed);
++                    continue;
++                } catch (std::exception &err) {
++                    RenderResult failed;
++                    failed.error = QString::fromLocal8Bit(err.what());
++                    results.put(job.index, failed);
++                    continue;
++                }
++                msDecoding += timer.elapsed();
++                queue.push(job);
++            }
++        });
++    }
+     if (failure.isEmpty()) {
+         for (int w = 0; w < workerCount; w++) {
+             workers.emplace_back([&]() {
+@@ -351,7 +383,7 @@ void RenderTask_sV::slotContinueRendering()
+             break;
+         }
+ 
+-        // Plan ahead: shutter functions in this thread, source frames decoded in order into the cache
++        // Plan ahead: shutter functions in this thread; the decoder thread decodes the source frames
+         const qint64 planStart = m_stopwatch.elapsed();
+         while (planned < framesTotal && planned < framesDone + window && !m_stopRendering) {
+             RenderJob job;
+@@ -363,10 +395,7 @@ void RenderTask_sV::slotContinueRendering()
+                     results.put(planned, skipped);
+                 } else {
+                     job.plan = m_project->planFrame(times.at(planned), m_prefs);
+-                    for (int f : job.plan.sourceFrames(int(m_project->frameSource()->framesCount()))) {
+-                        m_project->frameSource()->frameMat(f, m_prefs.size);
+-                    }
+-                    queue.push(job);
++                    decodeQueue.push(job);
+                 }
+             } catch (Error_sV &err) {
+                 RenderResult failed;
+@@ -431,10 +460,15 @@ void RenderTask_sV::slotContinueRendering()
+         }
+     }
+ 
+-    qDebug() << "Render thread: planning (decoding)" << msPlanning << "ms, waiting for workers" << msWaiting
+-             << "ms, writing" << msWriting << "ms";
++    qDebug() << "Render thread: planning" << msPlanning << "ms, waiting for workers" << msWaiting
++             << "ms, writing" << msWriting << "ms; decoder thread: decoding" << qint64(msDecoding) << "ms";
+ 
+-    // Workers end their current frame; after a stop that happens before more optical flow is computed
++    // The decoder ends its current job, the workers their current frame; after a stop that happens
++    // before more optical flow is computed
++    decodeQueue.close();
++    if (decoder.joinable()) {
++        decoder.join();
++    }
+     queue.close();
+     for (std::thread &worker : workers) {
+         worker.join();
