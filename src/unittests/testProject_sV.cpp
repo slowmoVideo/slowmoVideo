@@ -5,6 +5,11 @@
 #include "../project/renderTask_sV.h"
 #include "../project/imagesRenderTarget_sV.h"
 #include "../project/exportVideoRenderTarget.h"
+#include "../project/renderRecord_sV.h"
+#include "../project/motionBlur_sV.h"
+#include "../project/shutterFunction_sV.h"
+#include "../project/shutterFunctionList_sV.h"
+#include <functional>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QDebug>
 #include <QUndoStack>
@@ -205,6 +210,13 @@ void TestProject_sV::slotTestRenderTaskFromPreferences()
         QVERIFY(task->timeStart() == 2);
         QVERIFY(task->timeEnd() == 4);
     }
+    // The rendering dialog stores a custom section as "expr" (it was rendered as the full curve)
+    prefs->renderSectionMode() = "expr";
+    {
+        QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project.data()));
+        QVERIFY(task->timeStart() == 2);
+        QVERIFY(task->timeEnd() == 4);
+    }
 
     // Tag section; "<End>" (the combo box entry) is the end of the curve
     prefs->renderSectionMode() = "tags";
@@ -252,4 +264,53 @@ void TestProject_sV::slotTestRenderTaskFromInvalidPreferences()
     prefs->renderStartTime() = "t:4";
     prefs->renderEndTime() = "t:2";                    // ends before it starts
     QVERIFY(fails());
+}
+
+void TestProject_sV::slotTestRenderRecordHash()
+{
+    // Every setting that changes the output frames changes the hash of a video render (spec 003 B15)
+    QTemporaryDir dir;
+    auto hashOf = [&dir](const std::function<void(Project_sV *, ProjectPreferences_sV *)> &change) {
+        QScopedPointer<Project_sV> project(renderProject(dir));
+        ProjectPreferences_sV *prefs = project->preferences();
+        prefs->renderTarget() = "video";
+        prefs->videoFilename() = dir.filePath("out.mp4");
+        prefs->renderFPS() = Fps_sV(25, 1);
+        prefs->videoCodec() = "h264";
+        change(project.data(), prefs);
+        QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project.data()));
+        auto *target = dynamic_cast<exportVideoRenderTarget *>(task->renderTarget());
+        return RenderRecord_sV::settingsHash(task.data(), target->vcodec(), target->codecOptions());
+    };
+    const QString base = hashOf([](Project_sV *, ProjectPreferences_sV *) {});
+    QCOMPARE(base.size(), 40);
+    QCOMPARE(hashOf([](Project_sV *, ProjectPreferences_sV *) {}), base);
+    // The output file is not part of it
+    QCOMPARE(hashOf([&dir](Project_sV *, ProjectPreferences_sV *prefs) { prefs->videoFilename() = dir.filePath("other.mp4"); }), base);
+
+    const QList<QPair<QString, std::function<void(Project_sV *, ProjectPreferences_sV *)> > > changes = {
+        { "node", [](Project_sV *p, ProjectPreferences_sV *) { (*p->nodes())[1].setY(22); } },
+        { "added node", [](Project_sV *p, ProjectPreferences_sV *) { p->nodes()->add(Node_sV(3, 30)); } },
+        { "handle", [](Project_sV *p, ProjectPreferences_sV *) { (*p->nodes())[0].setRightNodeHandle(.5, .5); } },
+        { "curve type", [](Project_sV *p, ProjectPreferences_sV *) { (*p->nodes())[0].setRightCurveType(CurveType_Bezier); } },
+        { "shutter", [](Project_sV *p, ProjectPreferences_sV *) {
+              ShutterFunction_sV *f = p->shutterFunctions()->addFunction(ShutterFunction_sV("return 0.01;"), true);
+              (*p->nodes())[0].setShutterFunctionID(f->id()); } },
+        { "tag", [](Project_sV *p, ProjectPreferences_sV *) { p->tags()->append(Tag_sV(3, "more", TagAxis_Output)); } },
+        { "section", [](Project_sV *, ProjectPreferences_sV *prefs) {
+              prefs->renderSectionMode() = "time"; prefs->renderStartTime() = "t:2"; prefs->renderEndTime() = ":end"; } },
+        { "fps", [](Project_sV *, ProjectPreferences_sV *prefs) { prefs->renderFPS() = Fps_sV(30, 1); } },
+        { "size", [](Project_sV *, ProjectPreferences_sV *prefs) { prefs->renderFrameSize() = FrameSize_Small; } },
+        { "interpolation", [](Project_sV *, ProjectPreferences_sV *prefs) { prefs->renderInterpolationType() = InterpolationType_Nearest; } },
+        { "motion blur", [](Project_sV *, ProjectPreferences_sV *prefs) { prefs->renderMotionblurType() = MotionblurType_Nearest; } },
+        { "blur samples", [](Project_sV *p, ProjectPreferences_sV *) { p->motionBlur()->setMaxSamples(17); } },
+        { "codec", [](Project_sV *, ProjectPreferences_sV *prefs) { prefs->videoCodec() = "hevc"; } },
+        { "codec options", [](Project_sV *, ProjectPreferences_sV *prefs) { prefs->videoCodecOptions() = "crf=16"; } },
+    };
+    QSet<QString> seen { base };
+    for (const auto &change : changes) {
+        const QString hash = hashOf(change.second);
+        QVERIFY2(!seen.contains(hash), qPrintable(change.first));
+        seen << hash;
+    }
 }

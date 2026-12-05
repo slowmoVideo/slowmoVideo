@@ -20,6 +20,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/project_sV.h"
 #include "project/projectPreferences_sV.h"
 #include "project/renderTask_sV.h"
+#include "project/renderRecord_sV.h"
 #include "project/imagesRenderTarget_sV.h"
 #include "project/abstractFlowSource_sV.h"
 
@@ -33,6 +34,9 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QFileDialog>
 #include <QSettings> // TODO: better
 #include <QMessageBox>
+#include <QApplication>
+#include <QPushButton>
+#include <QDir>
 
 RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     QDialog(parent),
@@ -49,7 +53,7 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     QString mode(m_project->preferences()->renderSectionMode());
     if (mode == "full") {
         ui->radioFullProject->setChecked(true);
-    } else if (mode == "expr") {
+    } else if (mode == "expr" || mode == "time") {
         ui->radioSection->setChecked(true);
     } else if (mode == "tags") {
         ui->radioTagSection->setChecked(true);
@@ -239,16 +243,6 @@ RenderTask_sV* RenderingDialog::buildTask()
 
     ProjectPreferences_sV *prefs = m_project->preferences();
 
-    if (prefs->renderTarget() == "video" && QFile::exists(prefs->videoFilename())) {
-        int r = QMessageBox::warning(this, tr("slowmoVideo"),
-                                     tr("The file %1 already exists.\nDo you want to overwrite it?").arg(prefs->videoFilename()),
-                                     QMessageBox::Yes | QMessageBox::No);
-        if (r != QMessageBox::Yes) {
-            return nullptr;
-        }
-        QFile::remove(prefs->videoFilename());
-    }
-
     // Same settings → same task as `slowmoVideo render <project>`
     RenderTask_sV *task = nullptr;
     try {
@@ -256,6 +250,44 @@ RenderTask_sV* RenderingDialog::buildTask()
     } catch (Error_sV &err) {
         QMessageBox::warning(this, tr("Cannot render"), err.message());
         return nullptr;
+    }
+
+    if (prefs->renderTarget() == "video" && QFile::exists(prefs->videoFilename())) {
+        // An interrupted render into this file can be continued (spec 003 B15)
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const RenderRecord_sV::Resume resume = RenderRecord_sV::resumeState(task);
+        QApplication::restoreOverrideCursor();
+
+        QMessageBox box(QMessageBox::Question, tr("slowmoVideo"), QString(), QMessageBox::NoButton, this);
+        QPushButton *continueButton = nullptr;
+        QPushButton *againButton;
+        if (resume.possible) {
+            box.setText(tr("The file %1 is from an earlier render that did not finish.")
+                        .arg(QDir::toNativeSeparators(prefs->videoFilename())));
+            box.setInformativeText(tr("Frames 1–%1 of %2 are done and can be kept.")
+                                   .arg(resume.framesDone).arg(resume.framesTotal));
+            continueButton = box.addButton(tr("Continue the earlier render"), QMessageBox::AcceptRole);
+            againButton = box.addButton(tr("Start again"), QMessageBox::DestructiveRole);
+        } else {
+            box.setIcon(QMessageBox::Warning);
+            box.setText(tr("The file %1 already exists.\nDo you want to overwrite it?")
+                        .arg(QDir::toNativeSeparators(prefs->videoFilename())));
+            if (!resume.reason.isEmpty()) {
+                box.setInformativeText(resume.reason);
+            }
+            againButton = box.addButton(tr("Overwrite"), QMessageBox::DestructiveRole);
+        }
+        box.addButton(QMessageBox::Cancel);
+        box.setDefaultButton(continueButton != nullptr ? continueButton : againButton);
+        box.exec();
+        if (continueButton != nullptr && box.clickedButton() == continueButton) {
+            task->setResume(resume.framesDone);
+        } else if (box.clickedButton() == againButton) {
+            QFile::remove(prefs->videoFilename());
+        } else {
+            delete task;
+            return nullptr;
+        }
     }
 
     return task;

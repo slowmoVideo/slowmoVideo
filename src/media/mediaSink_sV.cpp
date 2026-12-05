@@ -18,6 +18,7 @@ extern "C" {
 }
 
 #include <QCoreApplication>
+#include <cmath>
 #include <QDebug>
 #include <QFileInfo>
 #include <QObject>
@@ -223,7 +224,7 @@ QList<QPair<QString, QString> > MediaSink_sV::parseOptions(const QString &option
 }
 
 MediaSink_sV::MediaSink_sV(const QString &filename, QSize size, int rateNum, int rateDen, Preset preset,
-                           const QString &options) :
+                           const QString &options, bool resumable) :
     d(new Private)
 {
     quietLog();
@@ -286,6 +287,14 @@ MediaSink_sV::MediaSink_sV(const QString &filename, QSize size, int rateNum, int
     for (const auto &option : s.options) {
         av_dict_set(codecOptions.get(), option.first.toUtf8().constData(), option.second.toUtf8().constData(), 0);
     }
+    if (resumable && (preset == H264 || preset == HEVC || preset == HEVC10)) {
+        // A keyframe every 2 s; x265 uses open groups of pictures by default
+        const int gop = qMax(1, int(std::lround(2.0 * rateNum / rateDen)));
+        av_dict_set(codecOptions.get(), "g", QString::number(gop).toLatin1().constData(), 0);
+        if (preset != H264) {
+            av_dict_set(codecOptions.get(), "x265-params", "log-level=error:open-gop=0", 0);
+        }
+    }
     for (const auto &option : userOptions) {
         av_dict_set(codecOptions.get(), option.first.toUtf8().constData(), option.second.toUtf8().constData(), 0);
     }
@@ -326,9 +335,14 @@ MediaSink_sV::MediaSink_sV(const QString &filename, QSize size, int rateNum, int
             throw MediaError_sV::fromAv(QObject::tr("Opening the output file"), filename, err);
         }
     }
+    if (resumable) {
+        // Each fragment reaches the file when it is complete, not when the next one fills the buffer
+        d->output->flags |= AVFMT_FLAG_FLUSH_PACKETS;
+    }
     Dict muxerOptions;
     if (isMp4Family(d->output->oformat)) {
-        av_dict_set(muxerOptions.get(), "movflags", "+faststart", 0);
+        av_dict_set(muxerOptions.get(), "movflags",
+                    resumable ? "+frag_keyframe+empty_moov+default_base_moof" : "+faststart", 0);
     }
     err = avformat_write_header(d->output.get(), muxerOptions.get());
     if (err < 0) {

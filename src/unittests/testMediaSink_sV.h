@@ -20,6 +20,8 @@ private slots:
     void slotTestOddSize();
     void slotTestOptionsApplied();
     void slotTestErrors();
+    void slotTestResumeJoin_data();
+    void slotTestResumeJoin();
 
 private:
     QTemporaryDir m_dir;

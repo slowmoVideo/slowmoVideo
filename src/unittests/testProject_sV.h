@@ -20,6 +20,7 @@ private slots:
     void slotTestSnapshotIsDeepCopy();
     void slotTestRenderTaskFromPreferences();
     void slotTestRenderTaskFromInvalidPreferences();
+    void slotTestRenderRecordHash();
     void init();
     void cleanup();
 

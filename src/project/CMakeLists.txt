@@ -30,6 +30,7 @@ add_library(sVproj STATIC
   motionBlur_sV.cpp
   canvasObject_sV.h
   exportVideoRenderTarget.cpp
+  renderRecord_sV.cpp
 )
 target_link_libraries(sVproj PUBLIC
   sV sVflow sVmedia sVinterp

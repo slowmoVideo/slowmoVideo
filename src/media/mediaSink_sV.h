@@ -69,9 +69,13 @@ public:
       Opens the file and the encoder. Throws MediaError_sV.
       \param rateNum, rateDen exact frame rate, e.g. 30000/1001
       Sizes that the pixel format cannot hold (odd sizes for 4:2:0) are rounded down to even.
+      \param resumable for renders (spec 003 B15): MP4 and MOV are written in fragments, so a file
+        cut off by a crash plays up to the last fragment, and H.264/HEVC use closed groups of pictures
+        of 2 s (one fragment each), so that the frames kept on resuming end at a keyframe. Finish the
+        file with MediaRemux_sV::remux() to get a regular file with the index at the start.
       */
     MediaSink_sV(const QString &filename, QSize size, int rateNum, int rateDen, Preset preset,
-                 const QString &options = QString()) noexcept(false);
+                 const QString &options = QString(), bool resumable = false) noexcept(false);
     /// Finishes the file if finish() was not called, so that the frames written so far play.
     ~MediaSink_sV();
 

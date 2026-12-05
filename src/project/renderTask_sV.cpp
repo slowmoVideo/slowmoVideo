@@ -94,7 +94,9 @@ RenderTask_sV *RenderTask_sV::fromProjectPreferences(Project_sV *project) noexce
     qreal start = project->nodes()->startTime();
     qreal end = project->nodes()->endTime();
     const QString mode = prefs->renderSectionMode();
-    if (mode == "time") {
+    // "expr": a custom section, as the rendering dialog and older versions store it; "time" was
+    // used by `render --start/--end` before (003 B15)
+    if (mode == "expr" || mode == "time") {
         start = project->toOutTime(prefs->renderStartTime(), prefs->renderFPS());
         end = project->toOutTime(prefs->renderEndTime(), prefs->renderFPS());
     } else if (mode == "tags") {
@@ -224,6 +226,20 @@ void RenderTask_sV::setTimeRange(QString start, QString end)
     Q_ASSERT(m_timeStart < m_timeEnd);
 }
 
+int RenderTask_sV::framesTotal() const
+{
+    const qreal start = m_project->snapToOutFrame(m_timeStart, false, m_prefs.fps(), nullptr);
+    return Project_sV::outputTimes(start, m_timeEnd, m_prefs.fps()).size();
+}
+
+void RenderTask_sV::setResume(int frames)
+{
+    m_resumeFrames = qMax(0, frames);
+    if (auto *video = dynamic_cast<exportVideoRenderTarget *>(m_renderTarget)) {
+        video->setResume(m_resumeFrames);
+    }
+}
+
 QSize RenderTask_sV::resolution()
 {
     const cv::Mat frame = const_cast<Project_sV*>(m_project)->frameSource()->frameMat(0, m_prefs.size);
@@ -316,9 +332,16 @@ void RenderTask_sV::slotContinueRendering()
         }
     }
 
-    int planned = 0;
+    // A resumed video render starts after the frames kept from the earlier render (B15)
+    const int resumeFrames = qMin(m_resumeFrames, framesTotal);
+    int planned = resumeFrames;
     qint64 msPlanning = 0, msWaiting = 0, msWriting = 0; // time of this thread, for the log
-    int framesDone = 0;
+    int framesDone = resumeFrames;
+    results.startAt(resumeFrames);
+    if (resumeFrames > 0) {
+        updateMessage(tr("Continuing after frame %1 of %2").arg(resumeFrames).arg(framesTotal));
+        updateProgress(resumeFrames);
+    }
     int framesSkipped = 0;
     qint64 renderStart = -1; // Time of the first rendered frame, for the rate
     while (failure.isEmpty() && framesDone < framesTotal) {
@@ -380,7 +403,7 @@ void RenderTask_sV::slotContinueRendering()
 
         // Rate and remaining time, from the frames rendered in this run
         QString remaining;
-        const int framesRendered = framesDone - framesSkipped;
+        const int framesRendered = framesDone - framesSkipped - resumeFrames;
         if (framesRendered > 0) {
             const double msPerFrame = double(qMax(qint64(1), m_stopwatch.elapsed() - renderStart)) / framesRendered;
             remaining = tr("%1 frames/s, about %2 remaining.")
@@ -417,11 +440,14 @@ void RenderTask_sV::slotContinueRendering()
         worker.join();
     }
 
-    if (failure.isEmpty() && !stoppedByUser) {
-        try {
-            m_renderTarget->closeRenderTarget();
-        } catch (Error_sV &err) {
+    // Also after a stop or a failure, so that a video ends as a regular file with the frames so far
+    try {
+        m_renderTarget->closeRenderTarget();
+    } catch (Error_sV &err) {
+        if (failure.isEmpty()) {
             failure = err.message();
+        } else {
+            qWarning() << "Finishing the output after the failure:" << err.message();
         }
     }
 

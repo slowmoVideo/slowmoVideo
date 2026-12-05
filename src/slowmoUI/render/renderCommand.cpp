@@ -15,6 +15,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/projectPreferences_sV.h"
 #include "project/xmlProjectRW_sV.h"
 #include "project/renderTask_sV.h"
+#include "project/renderRecord_sV.h"
 #include "project/videoFrameSource_sV.h"
 #include "project/abstractFlowSource_sV.h"
 #include "lib/defs_sV.hpp"
@@ -151,10 +152,13 @@ int render(const QStringList &arguments)
     QCommandLineOption optEnd("end", QObject::tr("End of the rendered section, like --start."), "time");
     QCommandLineOption optInput("input", QObject::tr("Without a project: the video to slow down."), "video");
     QCommandLineOption optSpeed("speed", QObject::tr("With --input: playback speed, e.g. 0.25 for 4× slower (default: 0.5)."), "factor");
+    QCommandLineOption optResume("resume", QObject::tr(
+        "Video: continue an earlier render of the same project into the same file that was "
+        "interrupted, if the curve and the render settings are unchanged; otherwise start again."));
     QCommandLineOption optVerbose("verbose", QObject::tr("Show debug output."));
     parser.addOptions({ optVideo, optCodec, optCodecOptions, optImages, optPattern, optSkip, optDepth, optFps, optSize, optThreads,
                         optInterpolation, optMotionBlur, optStart, optEnd, optInput, optSpeed,
-                        optVerbose });
+                        optResume, optVerbose });
 
     // Before parsing: Error_sV logs its message with qDebug
     verbose = arguments.contains("--verbose");
@@ -293,7 +297,7 @@ int render(const QStringList &arguments)
         prefs->renderMotionblurType() = parseMotionBlur(parser.value(optMotionBlur));
     }
     if (parser.isSet(optStart) || parser.isSet(optEnd)) {
-        prefs->renderSectionMode() = "time";
+        prefs->renderSectionMode() = "expr";
         prefs->renderStartTime() = parser.isSet(optStart) ? parser.value(optStart) : ":start";
         prefs->renderEndTime() = parser.isSet(optEnd) ? parser.value(optEnd) : ":end";
     }
@@ -307,6 +311,22 @@ int render(const QStringList &arguments)
     }
     QScopedPointer<RenderTask_sV> task(RenderTask_sV::fromProjectPreferences(project));
     task->renderPreferences().threads = threads;
+
+    if (parser.isSet(optResume)) {
+        if (prefs->renderTarget() == "images") {
+            throw Usage(QObject::tr("--resume is for videos; image sequences use --skip-existing"));
+        }
+        const RenderRecord_sV::Resume resume = RenderRecord_sV::resumeState(task.data());
+        if (resume.possible) {
+            task->setResume(resume.framesDone);
+            print(QObject::tr("Continuing the earlier render: frames 1–%1 of %2 are done.")
+                  .arg(resume.framesDone).arg(resume.framesTotal));
+        } else if (!resume.reason.isEmpty()) {
+            print(QObject::tr("Starting again: %1").arg(resume.reason));
+        } else {
+            print(QObject::tr("Starting again: there is no earlier render of this project into %1.").arg(prefs->videoFilename()));
+        }
+    }
 
     if (prefs->renderTarget() != "images") {
         print(QObject::tr("Rendering %1 to %2").arg(positional.value(0, parser.value(optInput)), prefs->videoFilename()));

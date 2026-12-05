@@ -149,6 +149,9 @@ Usability, batch 2 (spec 003):
 * Added: Timeline preview (#177): Space or the Play button plays the curve from the playhead in real time at the render frame rate, with a playhead line on the canvas; clicking or dragging below the curve moves it. The source position of each frame is the same as when rendering
 * Added: "Smooth preview" plays interpolated preview frames (Fast interpolation on the proxies, computed ahead in a background thread); frames that are not ready in time are shown without interpolation
 * Fixed: A new or opened project clears the input, curve and render preview monitors, and a render preview of the previous project no longer appears or crashes
+* Added: Video renders can be continued (#47). MP4 and MOV are written in fragments while rendering, so a crash or power loss leaves a file that plays up to the last two seconds; when the render ends (or is stopped) the file is copied into a regular MP4/MOV with the index at the start. If the curve and settings are unchanged, the render dialog offers to continue an interrupted render, and `slowmoVideo render --resume` does the same
+* Changed: H.264 and HEVC renders have a keyframe at least every 2 s (closed groups of pictures), so that an interrupted render can be continued
+* Fixed: A custom render section set in the render dialog was ignored; the whole curve was rendered
 
 Packaging (spec 002):
 

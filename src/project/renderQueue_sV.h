@@ -92,6 +92,12 @@ public:
         m_next++;
         return true;
     }
+    /// The first result to take (before any put(); e.g. a resumed render starts later)
+    void startAt(int index)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_next = index;
+    }
     /// Index of the next result to take
     int next() const
     {

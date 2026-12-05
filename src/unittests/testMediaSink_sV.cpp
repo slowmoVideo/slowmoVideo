@@ -2,6 +2,7 @@
 
 #include "../media/mediaError_sV.h"
 #include "../media/mediaInfo_sV.h"
+#include "../media/mediaRemux_sV.h"
 #include "../media/mediaSink_sV.h"
 #include "../media/mediaSource_sV.h"
 
@@ -254,4 +255,83 @@ void TestMediaSink_sV::slotTestErrors()
 
     // Invalid frame rate
     QVERIFY(!mediaError([&] { MediaSink_sV(file, QSize(64, 64), 0, 1, MediaSink_sV::H264); }).isNull());
+}
+
+void TestMediaSink_sV::slotTestResumeJoin_data()
+{
+    QTest::addColumn<int>("preset");
+    QTest::addColumn<double>("maxDiff");
+    QTest::newRow("H.264 MP4") << int(MediaSink_sV::H264) << 4.0;
+    QTest::newRow("ProRes MOV") << int(MediaSink_sV::ProRes) << 2.0;
+    QTest::newRow("FFV1 MKV") << int(MediaSink_sV::FFV1) << 0.0;
+}
+
+void TestMediaSink_sV::slotTestResumeJoin()
+{
+    // A render cut off by a crash, continued in a second part and joined (spec 003 B15)
+    QFETCH(int, preset);
+    QFETCH(double, maxDiff);
+    const MediaSink_sV::Preset p = MediaSink_sV::Preset(preset);
+    const QString ext = MediaSink_sV::defaultExtension(p);
+    const QSize size(160, 120);
+    const int total = 120;
+    auto write = [&](const QString &file, int from, int to) {
+        MediaSink_sV sink(file, size, 25, 1, p, QString(), true);
+        for (int i = from; i < to; i++) {
+            sink.write(testFrame(size, i));
+        }
+        sink.finish();
+    };
+
+    // A finished resumable file: every frame is kept
+    const QString whole = m_dir.filePath("whole." + ext);
+    write(whole, 0, 30);
+    QCOMPARE(MediaRemux_sV::completeFrames(whole), int64_t(30));
+
+    // Cut off in the middle of the last part of the file
+    const QString first = m_dir.filePath("first." + ext);
+    write(first, 0, total);
+    QFile f(first);
+    QVERIFY(f.open(QIODevice::ReadWrite));
+    QVERIFY(f.resize(f.size() * 8 / 10));
+    f.close();
+    const int64_t kept = MediaRemux_sV::completeFrames(first);
+    QVERIFY2(kept > 0 && kept < total, qPrintable(QString("%1 frames kept").arg(kept)));
+    // H.264: whole groups of pictures (a keyframe at least every 2 s, more at scene cuts); the frames
+    // around the join below decode correctly only if the cut is at a keyframe
+
+    // The rest, joined
+    const QString second = m_dir.filePath("second." + ext);
+    write(second, int(kept), total);
+    QVERIFY(MediaRemux_sV::canJoin(first, second));
+    const QString joined = m_dir.filePath("joined." + ext);
+    MediaRemux_sV::join(first, kept, second, joined);
+    QCOMPARE(MediaRemux_sV::packetCount(joined), int64_t(total));
+    QVERIFY(MediaRemux_sV::completeFrames(joined) >= kept);
+    const MediaInfo_sV info = MediaInfo_sV::probe(joined);
+    QVERIFY2(qAbs(info.duration - total / 25.0) < 0.05, qPrintable(QString::number(info.duration)));
+    auto index = std::make_shared<const FrameIndex_sV>(FrameIndex_sV::scan(joined));
+    QCOMPARE(index->size(), int64_t(total));
+    MediaSource_sV source(joined, index);
+    for (int i : { 0, int(kept) - 1, int(kept), int(kept) + 1, total - 1 }) {
+        const double diff = meanDiff(source.image(i), testFrame(size, i));
+        QVERIFY2(diff <= maxDiff, qPrintable(QString("frame %1: mean difference %2").arg(i).arg(diff)));
+    }
+
+    // Remuxing a finished file keeps all frames
+    const QString remuxed = m_dir.filePath("remuxed." + ext);
+    MediaRemux_sV::remux(whole, remuxed);
+    QCOMPARE(MediaRemux_sV::packetCount(remuxed), int64_t(30));
+
+    // Parts that do not fit together are not joined
+    const QString other = m_dir.filePath("other." + ext);
+    {
+        MediaSink_sV sink(other, QSize(320, 240), 25, 1, p, QString(), true);
+        sink.write(testFrame(QSize(320, 240), 0));
+        sink.finish();
+    }
+    QString why;
+    QVERIFY(!MediaRemux_sV::canJoin(first, other, &why));
+    QVERIFY(why.contains("size"));
+    QVERIFY(!mediaError([&]() { MediaRemux_sV::join(first, kept, other, m_dir.filePath("bad." + ext)); }).isEmpty());
 }

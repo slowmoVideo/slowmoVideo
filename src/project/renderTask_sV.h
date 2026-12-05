@@ -67,6 +67,16 @@ public:
     QSize resolution();
 
     RenderPreferences_sV& renderPreferences() { return m_prefs; }
+    const RenderPreferences_sV& renderPreferences() const { return m_prefs; }
+    Project_sV *project() const { return m_project; }
+    /// Number of frames of the section
+    int framesTotal() const;
+    /**
+      Continue an earlier video render (spec 003 B15): the first \c frames frames are kept from the
+      existing file (see RenderRecord_sV::resumeState()) and the rest is rendered.
+      */
+    void setResume(int frames);
+    int resumeFrames() const { return m_resumeFrames; }
     
     void setupProgress(QString desc, int taskSize);
     void updateProgress(int value);
@@ -90,6 +100,7 @@ private:
 
     qreal m_timeStart;
     qreal m_timeEnd;
+    int m_resumeFrames = 0;
 
     QElapsedTimer m_stopwatch;
     qint64 m_renderTimeElapsed;

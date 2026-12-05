@@ -3,6 +3,7 @@ add_library(sVmedia STATIC
   avUtil_sV.cpp
   mediaInfo_sV.cpp
   mediaSink_sV.cpp
+  mediaRemux_sV.cpp
   mediaSource_sV.cpp
   proxy_sV.cpp
 )
