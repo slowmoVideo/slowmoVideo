@@ -77,15 +77,36 @@ void TestCacheLocation_sV::slotTestIdOfOldProject()
     QVERIFY(!content.contains("projectId"));
     writeFile(filename, content.toUtf8());
 
-    // An old project gets an ID when opened; it is not modified, and the ID is written with the next save
+    const QString copy = dir.filePath("sub/copy.sVproj");
+    writeFile(copy, content.toUtf8());
+
+    // An old project gets an ID derived from its path when opened (003 B12): the same on every
+    // load, so that renders before the first save share one cache folder. It is not modified,
+    // and the ID is written with the next save.
     QScopedPointer<Project_sV> loaded(load(filename));
     const QString id = loaded->projectId();
-    QVERIFY(!QUuid::fromString(id).isNull());
+    QCOMPARE(id, CacheLocation_sV::pathProjectId(filename));
+    QCOMPARE(id.size(), 24);
+    QVERIFY(QRegularExpression("^[0-9a-f]{24}$").match(id).hasMatch());
     QVERIFY(id != project.projectId());
     QVERIFY(loaded->undoStack()->isClean());
+    QScopedPointer<Project_sV> second(load(filename));
+    QCOMPARE(second->projectId(), id);
+    QCOMPARE(CacheLocation_sV::pathProjectId(dir.filePath("sub/../old.sVproj")), id);
+
+    // Another path, another ID
+    QScopedPointer<Project_sV> other(load(copy));
+    QVERIFY(other->projectId() != id);
+
+    // Saved: the ID in the file wins, also after the file is moved
     XmlProjectRW_sV::saveProject(loaded.data(), filename);
+    QVERIFY(readFile(filename).contains(id.toUtf8()));
     QScopedPointer<Project_sV> again(load(filename));
     QCOMPARE(again->projectId(), id);
+    const QString moved = dir.filePath("moved.sVproj");
+    QVERIFY(QFile::rename(filename, moved));
+    QScopedPointer<Project_sV> afterMove(load(moved));
+    QCOMPARE(afterMove->projectId(), id);
 }
 
 void TestCacheLocation_sV::slotTestPathLayout()

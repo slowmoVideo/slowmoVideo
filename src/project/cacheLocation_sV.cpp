@@ -61,6 +61,12 @@ QString CacheLocation_sV::sourceFingerprint(const QStringList &files)
     return QString::fromLatin1(hash.result().toHex().left(24));
 }
 
+QString CacheLocation_sV::pathProjectId(const QString &projectFilename)
+{
+    const QString path = QDir::cleanPath(QFileInfo(projectFilename).absoluteFilePath());
+    return QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex().left(24));
+}
+
 QDir CacheLocation_sV::sourceDir(const QString &fingerprint, const QString &subdir)
 {
     QString path = root() + "/sources/" + (fingerprint.isEmpty() ? QString("none") : fingerprint);

@@ -6,6 +6,7 @@
 
 class QComboBox;
 class QSpinBox;
+class QDoubleSpinBox;
 
 namespace Ui {
     class PreferencesDialog;
@@ -27,7 +28,7 @@ private:
     QSettings m_settings;
     QComboBox *m_newSegments; ///< Curve type of new segments (linear or Bézier, #2)
     QSpinBox *m_memoryPercent;
-    QSpinBox *m_diskGiB;
+    QDoubleSpinBox *m_diskGiB;
 
 };
 

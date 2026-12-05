@@ -175,13 +175,15 @@ void ShutterFunctionDialog::slotLoadSelectedFunction()
         m_currentFunction = m_project->shutterFunctions()->function(id);
         ui->function->setPlainText(m_currentFunction->function());
     }
+    // A segment takes its function from its left node; the last node starts no segment (F28)
     int count = 0;
-    for (int i = 0; i < m_project->nodes()->size(); i++) {
+    for (int i = 0; i + 1 < m_project->nodes()->size(); i++) {
         if (m_project->nodes()->at(i).shutterFunctionID() == id) {
             count++;
         }
     }
-    ui->lblUsage->setText(tr("Used: %1 times").arg(count));
+    ui->lblUsage->setVisible(!id.isEmpty());
+    ui->lblUsage->setText(count == 1 ? tr("Used by 1 segment") : tr("Used by %1 segments").arg(count));
 
 }
 

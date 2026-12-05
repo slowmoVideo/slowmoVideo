@@ -27,8 +27,8 @@ the Free Software Foundation, either version 3 of the License, or
 namespace DiskCache_sV
 {
     /// Default 20 GiB (spec 005 Q3); stored in the preferences
-    int budgetGiB();
-    void setBudgetGiB(int gib);
+    double budgetGiB();
+    void setBudgetGiB(double gib);
     qint64 budget();
 
     /// Marks a cache folder as used now (file .last-used), for the eviction order

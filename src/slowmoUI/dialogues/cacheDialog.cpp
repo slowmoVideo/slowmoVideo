@@ -30,9 +30,9 @@ CacheDialog::CacheDialog(Project_sV *project, QWidget *parent) :
 {
     setWindowTitle(tr("Cache — slowmoVideo"));
     auto *layout = new QVBoxLayout(this);
-    auto *intro = new QLabel(tr("slowmoVideo keeps the preview video and frame index of each source, edited "
-                                "optical flow and motion blur frames on disk, and decoded frames and optical "
-                                "flow in memory. Everything except edited flow is made again when needed."), this);
+    auto *intro = new QLabel(tr("slowmoVideo keeps the preview video and frame index of each source and edited "
+                                "optical flow on disk, and decoded frames and optical flow in memory. "
+                                "Everything except edited flow is made again when needed."), this);
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
@@ -67,7 +67,7 @@ CacheDialog::CacheDialog(Project_sV *project, QWidget *parent) :
 
 QString CacheDialog::formatBytes(qint64 bytes)
 {
-    return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat);
+    return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeIecFormat);
 }
 
 void CacheDialog::slotUpdate()

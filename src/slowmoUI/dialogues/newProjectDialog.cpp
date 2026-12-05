@@ -174,6 +174,9 @@ void NewProjectDialog::slotUpdateVideoInfo()
                     .arg(m_videoInfo.displayWidth()).arg(m_videoInfo.displayHeight());
             text.append(tr("Frame rate: %1/%2 (%3 fps)").arg(m_videoInfo.rateNum).arg(m_videoInfo.rateDen)
                         .arg(m_videoInfo.fps(), 0, 'f', 3));
+            if (m_videoInfo.fps() > 0) {
+                text.append(tr("\nDuration: about %1 s").arg(m_videoInfo.frameCount / m_videoInfo.fps(), 0, 'f', 1));
+            }
             ui->txtVideoInfo->setPlainText(text);
         } catch (Error_sV &err) {
             ui->txtVideoInfo->setPlainText(err.message());

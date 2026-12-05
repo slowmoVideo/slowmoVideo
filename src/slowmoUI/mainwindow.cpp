@@ -522,7 +522,7 @@ void MainWindow::askAboutOldCache()
                        "They are no longer used; frames and flow are now kept in %1.\n\n%2\n\n"
                        "They use %3. Delete them?")
                     .arg(QDir::toNativeSeparators(CacheLocation_sV::root()), names.join("\n"),
-                         QLocale().formattedDataSize(bytes)),
+                         QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeIecFormat)),
                     QMessageBox::NoButton, this);
     QPushButton *deleteButton = box.addButton(tr("Delete"), QMessageBox::DestructiveRole);
     QPushButton *keepButton = box.addButton(tr("Keep"), QMessageBox::RejectRole);
@@ -759,6 +759,13 @@ void MainWindow::slotShowRenderDialog()
             connect(task, SIGNAL(signalItemDesc(QString)), m_renderProgressDialog, SLOT(slotTaskItemDescription(QString)));
             connect(task, SIGNAL(signalTaskProgress(int)), m_renderProgressDialog, SLOT(slotTaskProgress(int)));
             connect(task, SIGNAL(signalRenderingFinished(QString)), m_renderProgressDialog, SLOT(slotAllTasksFinished(QString)));
+            // Say where the result is (003 B11)
+            const QString output = m_project->preferences()->renderTarget() == "images"
+                    ? m_project->preferences()->imagesOutputDir() : m_project->preferences()->videoFilename();
+            connect(task, &RenderTask_sV::signalRenderingFinished, m_renderProgressDialog, [this, output](const QString &time) {
+                m_renderProgressDialog->slotTaskItemDescription(tr("Finished in %1. Written to %2")
+                                                                .arg(time, QDir::toNativeSeparators(output)));
+            });
             connect(task, SIGNAL(signalRenderingAborted(QString)), m_renderProgressDialog, SLOT(close()));
             connect(task, SIGNAL(signalRenderingAborted(QString)), this, SLOT(slotRenderingAborted(QString)));
             connect(task, &RenderTask_sV::signalRenderingStopped, m_renderProgressDialog, [this](const QString &time) {
@@ -790,8 +797,6 @@ void MainWindow::slotShowRenderDialog()
             m_rendererThread.start();
             task->requestWork();
         }
-    } else {
-    	QMessageBox(QMessageBox::Warning, tr("Aborted"), tr("Aborted by user"), QMessageBox::Ok).exec();
     }
 }
 

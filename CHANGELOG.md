@@ -132,6 +132,16 @@ Parallel rendering and motion blur (spec 006, batch 6b):
 * Changed: Image sequence sources are read with OpenCV, so 16-bit PNG and TIFF sources keep their 16 bit
 * Changed: Decoded frames take 1.5× the memory in the cache (16 instead of 8 bit per channel; the cache budget is unchanged)
 
+Usability, batch 2 (spec 003):
+
+* Fixed: Rendering an old project file (without a project ID) with `slowmoVideo render` used a new cache folder every time; until the project is saved, its ID is now derived from the path of the project file
+* Fixed: The render preview no longer writes `/tmp/renderPreview.jpg`
+* Changed: Cache sizes use binary units (MiB, GiB) everywhere; the disk budget in the preferences has one decimal
+* Fixed: The shutter function dialog counted the last node as a segment ("Used: 4 times" for 3 segments); it now says "Used by 3 segments" and shows nothing for `<None>`
+* Changed: A finished render says where the output was written; cancelling the render dialog no longer shows "Aborted by user"
+* Added: The New Project dialog shows the duration of the video
+* Fixed: When several render workers read the same damaged edited flow file, the warning appeared several times and the renamed `.damaged` file could be deleted
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

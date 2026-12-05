@@ -9,6 +9,7 @@ the Free Software Foundation, either version 3 of the License, or
 */
 
 #include "xmlProjectRW_sV.h"
+#include "cacheLocation_sV.h"
 
 #include "project_sV.h"
 #include "projectPreferences_sV.h"
@@ -385,10 +386,12 @@ Project_sV* XmlProjectRW_sV::loadProject(QString filename, QString *warning) noe
 
                 int version_major = 0, version_minor = 0, version_micro = 0;
 
-                // A project file without ID (older versions) keeps the new ID of the project;
-                // it is written with the next save.
+                // A project file without ID (older versions) gets an ID derived from its path,
+                // so that renders before the first save use the same cache folder; the ID is
+                // written with the next save. An ID in the file (<cache projectId=…>) replaces it.
                 Project_sV *project = new Project_sV();
                 project->setProjectFilename(filename);
+                project->setProjectId(CacheLocation_sV::pathProjectId(filename));
                 ProjectPreferences_sV *pr = project->preferences();
 
                 while (xml.readNextStartElement()) {

@@ -41,6 +41,13 @@ public:
       */
     static QString sourceFingerprint(const QStringList &files);
 
+    /**
+      Project ID for a project file without one (written by older versions): SHA-1 of the
+      absolute path, 24 hex digits. It stays the same until the file is saved with an ID, so
+      repeated renders of an unsaved old project use the same cache folder.
+      */
+    static QString pathProjectId(const QString &projectFilename);
+
     /// Source tier, e.g. sources/<fingerprint>/frames/small
     static QDir sourceDir(const QString &fingerprint, const QString &subdir = QString());
 

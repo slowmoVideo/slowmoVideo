@@ -6,6 +6,7 @@
 #include "project/cacheLocation_sV.h"
 #include "project/diskCache_sV.h"
 #include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -51,9 +52,10 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
         m_memoryPercent->setValue(Cache_sV::memoryBudgetPercent());
         const qint64 ram = Cache_sV::totalRam();
         m_memoryPercent->setToolTip(tr("Decoded frames and optical flow kept in memory. Installed RAM: %1.")
-                                    .arg(QLocale().formattedDataSize(ram, 1, QLocale::DataSizeSIFormat)));
+                                    .arg(QLocale().formattedDataSize(ram, 1, QLocale::DataSizeIecFormat)));
         form->addRow(tr("Memory:"), m_memoryPercent);
-        m_diskGiB = new QSpinBox(group);
+        m_diskGiB = new QDoubleSpinBox(group);
+        m_diskGiB->setDecimals(1);   // same format as the cache view, e.g. 5.0 GiB
         m_diskGiB->setRange(1, 10000);
         m_diskGiB->setSuffix(tr(" GiB"));
         m_diskGiB->setValue(DiskCache_sV::budgetGiB());

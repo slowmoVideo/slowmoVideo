@@ -344,7 +344,7 @@ void RenderTask_sV::slotContinueRendering()
                 } else {
                     job.plan = m_project->planFrame(times.at(planned), m_prefs);
                     for (int f : job.plan.sourceFrames(int(m_project->frameSource()->framesCount()))) {
-                        m_project->frameSource()->frameAt(f, m_prefs.size);
+                        m_project->frameSource()->frameMat(f, m_prefs.size);
                     }
                     queue.push(job);
                 }

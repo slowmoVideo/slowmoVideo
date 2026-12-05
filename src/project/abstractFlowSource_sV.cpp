@@ -10,6 +10,8 @@
 
 #include "abstractFlowSource_sV.h"
 
+#include <QtCore/QMutex>
+
 #include <QDir>
 
 #include "project_sV.h"
@@ -70,6 +72,12 @@ std::shared_ptr<const FlowField_sV> AbstractFlowSource_sV::buildFlow(uint leftFr
                 return std::shared_ptr<const FlowField_sV>(FlowRW_sV::load(file.toStdString()));
             }, [](const FlowField_sV &f) { return qint64(f.dataSize()) * qint64(sizeof(float)); });
         } catch (FlowRW_sV::FlowRWError &err) {
+            // Render workers may read the same file at once: one of them renames it and warns
+            static QMutex damagedMutex;
+            QMutexLocker lock(&damagedMutex);
+            if (!QFileInfo::exists(file)) {
+                return computedFlow(leftFrame, rightFrame, frameSize);
+            }
             const QString damaged = file + ".damaged";
             QFile::remove(damaged);
             QFile::rename(file, damaged);

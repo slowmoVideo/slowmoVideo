@@ -57,7 +57,7 @@ void ProjectPreferencesDialog::slotUpdateCacheLocation()
 {
     const QDir dir = CacheLocation_sV::projectDir(m_project->projectId(), m_project->projectFilename(),
                                                   ui->cacheNextToProject->isChecked());
-    ui->cacheLocation->setText(tr("Flow and motion blur frames of this project: %1")
+    ui->cacheLocation->setText(tr("Edited optical flow of this project: %1")
                                .arg(QDir::toNativeSeparators(dir.absolutePath())));
 }
 

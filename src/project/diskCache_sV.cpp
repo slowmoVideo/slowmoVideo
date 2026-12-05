@@ -110,19 +110,19 @@ void removeExcept(const QString &dir, const QString &keepNames)
 
 }
 
-int DiskCache_sV::budgetGiB()
+double DiskCache_sV::budgetGiB()
 {
-    return qMax(1, QSettings().value("cache/diskBudgetGiB", DefaultBudgetGiB).toInt());
+    return qMax(1.0, QSettings().value("cache/diskBudgetGiB", DefaultBudgetGiB).toDouble());
 }
 
-void DiskCache_sV::setBudgetGiB(int gib)
+void DiskCache_sV::setBudgetGiB(double gib)
 {
-    QSettings().setValue("cache/diskBudgetGiB", qMax(1, gib));
+    QSettings().setValue("cache/diskBudgetGiB", qMax(1.0, gib));
 }
 
 qint64 DiskCache_sV::budget()
 {
-    return qint64(budgetGiB()) << 30;
+    return qint64(budgetGiB() * (qint64(1) << 30));
 }
 
 void DiskCache_sV::touch(const QDir &dir)
