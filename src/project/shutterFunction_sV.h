@@ -68,6 +68,8 @@ public:
     QString id() const;
     /// Code used by this function
     QString function() const;
+    /// True for the trail preset (spec 003, B13): older moments of the exposure fade out
+    bool fadesOut() const { return m_fadesOut; }
     /**
       Evaluates the function with the given parameters. The returned value is
       the desired shutter duration in seconds.
@@ -75,14 +77,15 @@ public:
       \param t Output time
       \param fps Output frames per second
       \param y Source frame at position x
-      \param dy y change to the next frame
-      \return Shutter duration in seconds
+      \param dy Source time (seconds) to the next output frame
+      \return Shutter length; multiplied by \c fps it is the blur length in source frames
       */
     float evaluate(const float x, const float t, const float fps, const float y, const float dy);
 
 private:
     QString m_id;
     QString m_function;
+    bool m_fadesOut = false;
 
     QJSEngine *m_scriptEngine;
     QJSValue m_compiledFunction;

@@ -21,10 +21,23 @@ ShutterFunctionFrame::ShutterFunctionFrame(QWidget *parent, Qt::WindowFlags f) :
     m_frameHeight(100)
 {
 }
-void ShutterFunctionFrame::updateValues(float y, float dy)
+void ShutterFunctionFrame::updateValues(float y, float dy, float fps, float sourceFps)
 {
     m_y = y;
     m_dy = dy;
+    m_fps = fps > 0 ? fps : 24;
+    m_sourceFps = sourceFps > 0 ? sourceFps : m_fps;
+    setToolTip(tr("Shutter length along the segment, in frame intervals: one grid line is 360° "
+                  "(open for the whole frame). Scroll to zoom."));
+}
+
+float ShutterFunctionFrame::intervals(float t)
+{
+    // The function value times fps is the blur length in source frames (003 B13);
+    // one frame interval is dy*sourceFps source frames.
+    const float frames = m_function.evaluate(t, t, m_fps, m_y, m_dy) * m_fps;
+    const float interval = qAbs(m_dy) * m_sourceFps;
+    return interval > 1e-6f ? frames / interval : 0;
 }
 
 void ShutterFunctionFrame::paintEvent(QPaintEvent *e)
@@ -37,6 +50,7 @@ void ShutterFunctionFrame::paintEvent(QPaintEvent *e)
     QPainter p(this);
     p.fillRect(rect(), Canvas::backgroundCol);
 
+    m_frameHeight = qMax(1, m_frameHeight);
     y = m_frameHeight;
     while (y < height()) {
         p.setPen(Canvas::gridCol);
@@ -53,7 +67,7 @@ void ShutterFunctionFrame::paintEvent(QPaintEvent *e)
     float t;
     for (x = 0; x < width(); x++) {
         t = float(x)/width();
-        y = height()-1 - m_frameHeight*m_function.evaluate(t, t, 24, m_y, m_dy);
+        y = height()-1 - m_frameHeight*intervals(t);
         p.drawPoint(x, y);
     }
 }
@@ -81,22 +95,23 @@ void ShutterFunctionFrame::slotDisplayFunction(const QString &function)
 {
     m_function.updateFunction(function);
 
-    float max = qMax(m_function.evaluate(0, 0, 1.0/24, m_y, m_dy), qMax(
-                         m_function.evaluate(.5, .5, 1.0/24, m_y, m_dy),
-                         m_function.evaluate(1, 1, 1.0/24, m_y, m_dy)));
+    float max = qMax(intervals(0), qMax(intervals(.5), intervals(1)));
     if (max > 50) {
         max = 50;
     }
-    if (max > .1) {
+    if (height() < 10) {
+        // Not laid out yet (e.g. hidden): keep the scale, it would shrink to 0
+    } else if (max > .1) {
         while (m_frameHeight*max > height()) {
             m_frameHeight /= 1.4;
         }
         while (m_frameHeight*max < height()/5) {
-            m_frameHeight *= 1.4;
+            m_frameHeight = qMax(m_frameHeight + 1, int(m_frameHeight * 1.4)); // 1*1.4 would stay 1
         }
         while (m_frameHeight > height()) {
             m_frameHeight /= 1.4;
         }
+        m_frameHeight = qMax(1, m_frameHeight);
     } else {
         max = .5;
     }

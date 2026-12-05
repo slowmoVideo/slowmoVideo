@@ -11,6 +11,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "config.h"
 
 #include "renderingDialog.h"
+#include "../toolTips.h"
 #include <QCheckBox>
 #include "ui_renderingDialog.h"
 
@@ -26,7 +27,9 @@ the Free Software Foundation, either version 3 of the License, or
 #include "media/mediaSink_sV.h"
 #include "project/emptyFrameSource_sV.h"
 
+#include <QBoxLayout>
 #include <QButtonGroup>
+#include <QLabel>
 #include <QFileDialog>
 #include <QSettings> // TODO: better
 #include <QMessageBox>
@@ -55,8 +58,6 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
         Q_ASSERT(false);
     }
 
-    // Optical flow (DIS, nothing to set)
-    connect(ui->clearflow, SIGNAL(clicked()), this, SLOT(slotClearFlowCache()));
     // Motion blur
     ui->maxSamples->setValue(m_project->motionBlur()->maxSamples());
     ui->slowmoSamples->setValue(m_project->motionBlur()->slowmoSamples());
@@ -99,7 +100,8 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->groupImages->layout()->addWidget(m_skipExisting);
     m_sixteenBit = new QCheckBox(tr("16 bit per channel (PNG and TIFF)"), ui->groupImages);
     m_sixteenBit->setToolTip(tr("Keeps the precision of 10-bit sources and of interpolated frames "
-                                "(no banding in gradients). Other image formats are written with 8 bit."));
+                                "(no banding in gradients); the files are about twice as large. "
+                                "Only PNG and TIFF; other formats are written with 8 bit."));
     m_sixteenBit->setChecked(m_project->preferences()->imagesSixteenBit());
     ui->groupImages->layout()->addWidget(m_sixteenBit);
 
@@ -122,6 +124,59 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     if (ui->cbInterpolation->findData(QVariant(m_project->preferences()->renderInterpolationType())) >= 0) {
         ui->cbInterpolation->setCurrentIndex(ui->cbInterpolation->findData(QVariant(m_project->preferences()->renderInterpolationType())));
     }
+
+    // Every option explains what it does and when to change it (spec 003, B13)
+    ui->radioFullProject->setToolTip(tr("Render the whole curve."));
+    ui->radioTagSection->setToolTip(tr("Render from one output tag to another. Add tags with t t on the canvas."));
+    ui->radioSection->setToolTip(tr("Render from one output time to another: seconds (12.5), "
+                                     "f:<frame>, p:<percent>%, :start or :end."));
+    ui->cbFps->setToolTip(tr("Frame rate of the rendered video: the rate it will be played at, usually 25 or 30. "
+                             "Default: the source rate, or 30 fps for sources above 60 fps."));
+    ui->cbSize->setItemText(0, tr("Original size (recommended)"));
+    ui->cbSize->setItemText(1, tr("Small (quick test)"));
+    ui->cbSize->setToolTip(tr("Small renders at the size of the preview frames, which is much faster; "
+                              "use it to check a curve before the final render."));
+    {
+        QString fast = ui->cbInterpolation->itemText(0);
+        fast = fast.endsWith(")") ? fast.chopped(1) + tr(", recommended)") : fast + tr(" (recommended)");
+        ui->cbInterpolation->setItemText(0, fast);
+    }
+    ui->cbInterpolation->setToolTip(tr("How frames between two source frames are made; see the text below."));
+
+    ui->label_9->setText(tr("Motion blur is added only to segments that have a shutter (right-click a segment "
+                            "on the canvas → Set/edit shutter function). It makes fast motion look smooth when the "
+                            "video plays faster than it was filmed."));
+    ui->radioBlurStacking->setText(tr("Stacking (recommended): averages interpolated frames within the shutter time"));
+    ui->radioBlurNearest->setText(tr("Nearest: no blur, the nearest source frame (quick test renders)"));
+    ui->maxSamples->setToolTip(tr("Frames averaged per output frame when the video is sped up. More samples: smoother "
+                                  "blur, slower rendering. Default 64; for 200 fps footage 8 to 16 are enough."));
+    ui->slowmoSamples->setToolTip(tr("Frames averaged per output frame in slow motion (below 50 % speed). "
+                                     "Default 16."));
+    ui->label_6->setToolTip(ui->maxSamples->toolTip());
+    ui->label_8->setToolTip(ui->slowmoSamples->toolTip());
+    {
+        auto *samplesNote = new QLabel(tr("More samples give smoother blur and take longer (each sample is an "
+                                          "interpolated frame)."), ui->groupBox_2);
+        samplesNote->setWordWrap(true);
+        auto *layout = qobject_cast<QBoxLayout*>(ui->groupBox_2->layout());
+        if (layout != nullptr) {
+            layout->insertWidget(layout->indexOf(ui->radioBlurNearest), samplesNote);
+        }
+    }
+
+    ui->radioVideo->setToolTip(tr("One video file (recommended)."));
+    ui->radioImages->setToolTip(tr("One image file per frame, e.g. for editing in other programs."));
+    ui->vcodec->setToolTip(tr("H.264 plays everywhere. HEVC makes smaller files. HEVC 10 bit and ProRes keep "
+                              "the precision of 10-bit sources; ProRes is for editing. FFV1 is lossless (8 bit)."));
+    ui->imagesFilenamePattern->setToolTip(tr("The extension selects the format: .png (lossless, 8 or 16 bit), "
+                                             ".tif (8 or 16 bit), .jpg (small, 8 bit)."));
+    ui->bSave->setToolTip(tr("Keep these settings in the project without rendering. "
+                             "Save the project (Ctrl+S) to write them to the project file."));
+    ui->bAbort->setToolTip(tr("Close without rendering; changes to the settings are discarded."));
+    ui->bOk->setToolTip(tr("Render with these settings; they are kept in the project."));
+    connect(ui->imagesFilenamePattern, &QLineEdit::textChanged, this, &RenderingDialog::slotUpdateSixteenBit);
+    slotUpdateSixteenBit();
+    wrapToolTips(this);
 
     connect(m_targetGroup, SIGNAL(idClicked(int)), this, SLOT(slotUpdateRenderTarget()));
     connect(m_sectionGroup, SIGNAL(idClicked(int)), this, SLOT(slotSectionModeChanged()));
@@ -462,9 +517,13 @@ void MainWindow::comboBox_Activated()
 }
 #endif
 
-void RenderingDialog::slotClearFlowCache() {
-    m_project->flowSource()->clearFlowCache();
+
+
+
+
+
+void RenderingDialog::slotUpdateSixteenBit()
+{
+    // Only PNG and TIFF can hold 16 bit (F40)
+    m_sixteenBit->setEnabled(ImagesRenderTarget_sV::supportsSixteenBit(ui->imagesFilenamePattern->text()));
 }
-
-
-

@@ -19,7 +19,7 @@
      <item>
       <widget class="QLabel" name="lCanvas_xAxisFPS">
        <property name="text">
-        <string>FPS value to use for calculating the output frame (display only)</string>
+        <string>Canvas frame rate (for frame numbers):</string>
        </property>
       </widget>
      </item>

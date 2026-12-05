@@ -38,15 +38,16 @@ public:
       Selects either fastBlur() or slowmoBlur(), depending on the replay speed, or nearest().
       \param replaySpeed Must be >= 0
       */
-    cv::Mat blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs) noexcept(false);
+    cv::Mat blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs,
+                 bool fadeOut = false) noexcept(false);
     /**
       Stacks frames at source positions on a grid of 1/8, 1/4, … frames (at most maxSamples()).
       Used when the replay speed is high, where the exact sub-frame positions do not matter.
       \throws RangeTooSmallError_sV if fewer than two positions fall into the range
       */
-    cv::Mat fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false);
+    cv::Mat fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs, bool fadeOut = false) noexcept(false);
     /// Stacks slowmoSamples() evenly spaced frames, for low replay speeds
-    cv::Mat slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV& prefs) noexcept(false);
+    cv::Mat slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV& prefs, bool fadeOut = false) noexcept(false);
     /// The source frame at \c startFrame, no blur
     cv::Mat nearest(float startFrame, const RenderPreferences_sV& prefs);
 
@@ -64,7 +65,12 @@ private:
     float m_slowmoMaxFrameDist;
 
     /// Mean of the frames at the given source positions
-    cv::Mat stack(const QList<float> &positions, const RenderPreferences_sV &prefs) noexcept(false);
+    /**
+      Mean of the interpolated frames at \c positions. With \c fadeOut (trail preset), each frame is
+      weighted by ShutterPreset_sV::weight() of its position between \c startFrame (oldest) and \c endFrame.
+      */
+    cv::Mat stack(const QList<float> &positions, const RenderPreferences_sV &prefs,
+                  float startFrame = 0, float endFrame = 0, bool fadeOut = false) noexcept(false);
 };
 
 #endif // MOTIONBLUR_SV_H

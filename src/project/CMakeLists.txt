@@ -25,6 +25,7 @@ add_library(sVproj STATIC
   interpolator_sV.cpp
   shutterFunction_sV.cpp
   shutterFunctionList_sV.cpp
+  shutterPreset_sV.cpp
   motionBlur_sV.cpp
   canvasObject_sV.h
   exportVideoRenderTarget.cpp

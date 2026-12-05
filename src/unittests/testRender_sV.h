@@ -18,6 +18,9 @@ private slots:
     void slotTestWorkersSameOutput();
     void slotTestStopFlag();
     void slotTestStopRender();
+    void slotTestShutterPresetWeights();
+    void slotTestShutterPresetLength();
+    void slotTestTrailWeights();
 
 private:
     QTemporaryDir m_dir;

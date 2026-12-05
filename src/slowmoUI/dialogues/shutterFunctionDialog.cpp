@@ -13,7 +13,17 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/shutterFunction_sV.h"
 #include "project/shutterFunctionList_sV.h"
 #include "project/project_sV.h"
+#include "project/projectPreferences_sV.h"
+#include "project/shutterPreset_sV.h"
+#include "project/abstractFrameSource_sV.h"
+#include "project/nodeList_sV.h"
 #include <QtGui/QPainter>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QRadioButton>
 
 QString ShutterFunctionDialog::emptyFunction("<None>");
 
@@ -24,6 +34,13 @@ ShutterFunctionDialog::ShutterFunctionDialog(Project_sV *project, QWidget *paren
     m_currentFunction(NULL)
 {
     ui->setupUi(this);
+    buildPresetList();
+    {
+        // Diagram of the function's parameters, next to their description
+        auto *diagram = new QLabel(ui->advanced);
+        diagram->setPixmap(QPixmap(":/images/shutterFunc.png"));
+        ui->horizontalLayout_5->addWidget(diagram);
+    }
 
     ui->lblcHeader->setText(ShutterFunction_sV::templateHeader);
     ui->lblcFooter->setText(ShutterFunction_sV::templateFooter);
@@ -64,9 +81,6 @@ void ShutterFunctionDialog::loadProject(Project_sV *project)
 void ShutterFunctionDialog::paintEvent(QPaintEvent *e)
 {
     QDialog::paintEvent(e);
-    QPainter p(this);
-    QImage img(":/images/shutterFunc.png");
-    p.drawImage(ui->verticalLayout_code->contentsRect().topRight() - QPoint(img.width()+10, -10), img);
 }
 
 void ShutterFunctionDialog::closeEvent(QCloseEvent *e)
@@ -102,10 +116,12 @@ void ShutterFunctionDialog::setSegment(int segment)
     if (m_project->nodes()->size() >= 2) {
         const Node_sV *leftNode = &m_project->nodes()->at(m_segment);
         const Node_sV *rightNode = &m_project->nodes()->at(m_segment+1);
+        const float fps = m_project->preferences()->renderFPS().fps();
+        const float sourceFps = m_project->frameSource()->fps()->fps();
         ui->shutterCurve->updateValues(
-                    leftNode->y(),
-                    1.0/24 * (rightNode->y()-leftNode->y()) / (rightNode->x()-leftNode->x()) // dy = dx * /\y / /\x
-                    );
+                    leftNode->y() * sourceFps,
+                    1.0/fps * (rightNode->y()-leftNode->y()) / (rightNode->x()-leftNode->x()), // dy = dx * /\y / /\x
+                    fps, sourceFps);
 
         Q_ASSERT(m_segment+1 < m_project->nodes()->size());
     } else {
@@ -124,6 +140,7 @@ void ShutterFunctionDialog::setSegment(int segment)
             Q_ASSERT(pos >= 0);
             ui->cbFunction->setCurrentIndex(pos);
         }
+        showPresetOf(id);
     }
 
     m_project->nodes()->segments()->unselectAll();
@@ -146,6 +163,7 @@ void ShutterFunctionDialog::slotUpdateNode()
         Node_sV *node = &(*m_project->nodes())[m_segment];
         node->setShutterFunctionID(id);
         m_project->pushCurveEdit(tr("Set shutter function"), before);
+        showPresetOf(id);
         qDebug() << "Shutter function ID of node " << node << "set to " << id;
     }
 }
@@ -208,6 +226,111 @@ void ShutterFunctionDialog::slotRemoveFunction()
         ui->cbFunction->removeItem(index);
         Q_ASSERT(ok);
     }
+}
+
+void ShutterFunctionDialog::buildPresetList()
+{
+    auto *group = new QGroupBox(tr("Motion blur of this segment"), this);
+    auto *grid = new QGridLayout(group);
+    m_presets = new QButtonGroup(this);
+    QList<ShutterPreset_sV::Preset> presets = ShutterPreset_sV::presets();
+    presets << ShutterPreset_sV::Custom;
+    int row = 0;
+    for (ShutterPreset_sV::Preset preset : presets) {
+        auto *button = new QRadioButton(ShutterPreset_sV::name(preset), group);
+        m_presets->addButton(button, int(preset));
+        grid->addWidget(button, row, 0);
+        if (preset != ShutterPreset_sV::Custom) {
+            auto *plot = new QLabel(group);
+            plot->setPixmap(presetPlot(preset, QSize(96, 28)));
+            plot->setToolTip(tr("Weight over two frame intervals; the dashed line is the next output frame."));
+            grid->addWidget(plot, row, 1);
+        }
+        auto *text = new QLabel(ShutterPreset_sV::description(preset), group);
+        text->setWordWrap(true);
+        grid->addWidget(text, row, 2);
+        row++;
+    }
+    auto *note = new QLabel(tr("Motion blur makes fast motion look smooth when the video plays faster than "
+                               "it was filmed; the render settings choose how it is computed."), group);
+    note->setWordWrap(true);
+    grid->addWidget(note, row++, 0, 1, 3);
+    m_advancedToggle = new QCheckBox(tr("Advanced: edit the shutter function (JavaScript)"), group);
+    grid->addWidget(m_advancedToggle, row, 0, 1, 3);
+    grid->setColumnStretch(2, 1);
+    ui->verticalLayout_3->insertWidget(1, group);
+
+    connect(m_presets, &QButtonGroup::idClicked, this, &ShutterFunctionDialog::slotPresetChosen);
+    connect(m_advancedToggle, &QCheckBox::toggled, this, &ShutterFunctionDialog::slotShowAdvanced);
+    slotShowAdvanced(false);
+}
+
+QPixmap ShutterFunctionDialog::presetPlot(int preset, QSize size)
+{
+    QPixmap pixmap(size);
+    pixmap.fill(Qt::white);
+    QPainter p(&pixmap);
+    const int w = size.width(), h = size.height();
+    const int samples = w - 2;
+    const QVector<float> weights = ShutterPreset_sV::weightsOverInterval(ShutterPreset_sV::Preset(preset), samples, 2);
+    p.setPen(QColor(70, 110, 200));
+    for (int i = 0; i < samples; i++) {
+        const int top = int((h - 2) * (1 - weights.at(i)));
+        if (weights.at(i) > 0) {
+            p.drawLine(1 + i, h - 2, 1 + i, 1 + top);
+        }
+    }
+    p.setPen(QPen(Qt::gray, 1, Qt::DashLine));
+    p.drawLine(w / 2, 0, w / 2, h);
+    p.setPen(Qt::gray);
+    p.drawRect(0, 0, w - 1, h - 1);
+    return pixmap;
+}
+
+void ShutterFunctionDialog::showPresetOf(const QString &functionId)
+{
+    ShutterPreset_sV::Preset preset = ShutterPreset_sV::Off;
+    if (!functionId.isEmpty()) {
+        ShutterFunction_sV *fun = m_project->shutterFunctions()->function(functionId);
+        preset = fun != nullptr ? ShutterPreset_sV::fromCode(fun->function()) : ShutterPreset_sV::Custom;
+    }
+    if (QAbstractButton *button = m_presets->button(int(preset))) {
+        button->setChecked(true);
+    }
+    if (preset == ShutterPreset_sV::Custom && !m_advancedToggle->isChecked()) {
+        m_advancedToggle->setChecked(true);
+    }
+}
+
+void ShutterFunctionDialog::slotPresetChosen(int preset)
+{
+    const ShutterPreset_sV::Preset p = ShutterPreset_sV::Preset(preset);
+    if (p == ShutterPreset_sV::Off) {
+        ui->cbFunction->setCurrentIndex(ui->cbFunction->findText(emptyFunction));
+    } else if (p == ShutterPreset_sV::Custom) {
+        m_advancedToggle->setChecked(true);
+        const QString current = ui->cbFunction->currentText();
+        ShutterFunction_sV *fun = m_project->shutterFunctions()->function(current);
+        if (current == emptyFunction || fun == nullptr || ShutterPreset_sV::fromCode(fun->function()) != ShutterPreset_sV::Custom) {
+            slotAddFunction();
+        }
+    } else {
+        ShutterFunction_sV *fun = m_project->shutterFunctions()->presetFunction(
+                    p, m_project->frameSource()->fps()->fps());
+        if (fun == nullptr) {
+            return;
+        }
+        if (ui->cbFunction->findText(fun->id()) < 0) {
+            ui->cbFunction->addItem(fun->id());
+        }
+        ui->cbFunction->setCurrentIndex(ui->cbFunction->findText(fun->id()));
+    }
+}
+
+void ShutterFunctionDialog::slotShowAdvanced(bool show)
+{
+    ui->advanced->setVisible(show);
+    adjustSize();
 }
 
 void ShutterFunctionDialog::slotPrevSegment()

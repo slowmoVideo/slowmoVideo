@@ -1,4 +1,5 @@
 #include "preferencesDialog.h"
+#include "../toolTips.h"
 #include "ui_preferencesDialog.h"
 
 #include "lib/defs_sV.hpp"
@@ -51,7 +52,8 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
         m_memoryPercent->setSuffix(tr(" % of the RAM"));
         m_memoryPercent->setValue(Cache_sV::memoryBudgetPercent());
         const qint64 ram = Cache_sV::totalRam();
-        m_memoryPercent->setToolTip(tr("Decoded frames and optical flow kept in memory. Installed RAM: %1.")
+        m_memoryPercent->setToolTip(tr("Decoded frames and optical flow kept in memory; more avoids computing optical "
+                                       "flow twice in long renders. Default: 25 %. Installed RAM: %1.")
                                     .arg(QLocale().formattedDataSize(ram, 1, QLocale::DataSizeIecFormat)));
         form->addRow(tr("Memory:"), m_memoryPercent);
         m_diskGiB = new QDoubleSpinBox(group);
@@ -60,12 +62,14 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
         m_diskGiB->setSuffix(tr(" GiB"));
         m_diskGiB->setValue(DiskCache_sV::budgetGiB());
         m_diskGiB->setToolTip(tr("Preview videos and frame indexes in %1. Least recently used "
-                                 "data is removed when the cache is larger; edited optical flow is always kept.")
+                                 "data is removed when the cache is larger; edited optical flow is always kept. "
+                                 "Default: 20 GiB.")
                               .arg(CacheLocation_sV::root()));
         form->addRow(tr("Disk:"), m_diskGiB);
         ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->count()-2, group);
     }
 
+    wrapToolTips(this);
     connect(ui->bOk, SIGNAL(clicked()), this, SLOT(accept()));
     connect(ui->bCancel, SIGNAL(clicked()), this, SLOT(reject()));
 

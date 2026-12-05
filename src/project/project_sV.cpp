@@ -367,6 +367,7 @@ Project_sV::FramePlan Project_sV::planFrame(qreal outTime, const RenderPreferenc
         if (shutter > 0) {
             plan.blur = true;
             plan.blurEnd = sourceFrame+shutter*prefs.fps().fps();
+            plan.blurFadesOut = shutterFunction->fadesOut();
             plan.replaySpeed = replaySpeed;
         }
     }
@@ -388,7 +389,7 @@ cv::Mat Project_sV::renderFrame(const FramePlan &plan, const RenderPreferences_s
 {
     if (plan.blur) {
         try {
-            return m_motionBlur->blur(plan.sourceFrame, plan.blurEnd, plan.replaySpeed, prefs);
+            return m_motionBlur->blur(plan.sourceFrame, plan.blurEnd, plan.replaySpeed, prefs, plan.blurFadesOut);
         } catch (RangeTooSmallError_sV &) {}
     }
     return Interpolator_sV::interpolate(this, plan.sourceFrame, prefs);

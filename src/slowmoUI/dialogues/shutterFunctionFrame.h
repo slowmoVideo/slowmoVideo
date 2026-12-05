@@ -23,7 +23,8 @@ class ShutterFunctionFrame : public QFrame
 public:
     ShutterFunctionFrame(QWidget * parent = 0, Qt::WindowFlags f = Qt::WindowFlags());
 
-    void updateValues(float y, float dy);
+    /// Source frame and source time per output frame of the segment, render and source frame rate
+    void updateValues(float y, float dy, float fps, float sourceFps);
 
 public slots:
     void slotDisplayFunction(const QString &function);
@@ -35,8 +36,12 @@ protected slots:
 private:
     ShutterFunction_sV m_function;
     int m_frameHeight;
-    float m_y;
-    float m_dy;
+    float m_y = 0;
+    float m_dy = 0;
+    float m_fps = 24;
+    float m_sourceFps = 24;
+    /// Shutter at position t in [0,1] of the segment, in frame intervals (1 = 360°)
+    float intervals(float t);
 
 };
 

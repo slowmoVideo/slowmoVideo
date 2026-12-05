@@ -12,8 +12,11 @@ the Free Software Foundation, either version 3 of the License, or
 #define SHUTTERFUNCTIONDIALOG_H
 
 #include <QDialog>
+#include <QPixmap>
 class Project_sV;
 class ShutterFunction_sV;
+class QButtonGroup;
+class QCheckBox;
 
 namespace Ui {
     class ShutterFunctionDialog;
@@ -32,6 +35,9 @@ public:
 
     void loadProject(Project_sV *project);
     void setSegment(int segment);
+
+    /// Small plot of the weight of a preset over two frame intervals (spec 003, B13)
+    static QPixmap presetPlot(int preset, QSize size);
 
 public slots:
     void slotNodesUpdated();
@@ -53,6 +59,13 @@ private:
 
     int m_segment;
 
+    QButtonGroup *m_presets;
+    QCheckBox *m_advancedToggle;
+
+    void buildPresetList();
+    /// Selects the preset button of the current function without assigning anything
+    void showPresetOf(const QString &functionId);
+
 private slots:
     void slotUpdateNode();
 
@@ -64,6 +77,9 @@ private slots:
 
     void slotNextSegment();
     void slotPrevSegment();
+
+    void slotPresetChosen(int preset);
+    void slotShowAdvanced(bool show);
 };
 
 #endif // SHUTTERFUNCTIONDIALOG_H

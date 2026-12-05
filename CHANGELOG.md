@@ -141,6 +141,11 @@ Usability, batch 2 (spec 003):
 * Changed: A finished render says where the output was written; cancelling the render dialog no longer shows "Aborted by user"
 * Added: The New Project dialog shows the duration of the video
 * Fixed: When several render workers read the same damaged edited flow file, the warning appeared several times and the renamed `.damaged` file could be deleted
+* Added: Shutter presets: Off, Film look (180°), Long exposure (360°) and Trail, each with a short description and a plot; the JavaScript editor is under "Advanced". Presets are stored as shutter functions, so older versions can open the projects
+* Changed: The shutter function help says what the value means (times the render frame rate it is the blur length in source frames); the plot uses the project's frame rates instead of 24 fps
+* Fixed: The shutter function plot could crash or hang the dialog
+* Changed: The render dialog explains every option and marks the recommended ones; the Optical Flow tab is removed (nothing to set; the cache is under Project → Cache); "16 bit" is only enabled for PNG and TIFF patterns
+* Changed: Preferences and project settings explain their options and defaults
 
 Packaging (spec 002):
 

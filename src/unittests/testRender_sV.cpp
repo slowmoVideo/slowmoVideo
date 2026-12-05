@@ -6,6 +6,8 @@
 #include "../project/renderTask_sV.h"
 #include "../project/shutterFunctionList_sV.h"
 #include "../project/shutterFunction_sV.h"
+#include "../project/shutterPreset_sV.h"
+#include "../project/abstractFrameSource_sV.h"
 #include "../project/videoFrameSource_sV.h"
 #include "flowField_sV.h"
 
@@ -249,4 +251,96 @@ void TestRender_sV::slotTestStopRender()
     QCOMPARE(end, QString("stopped"));
     QVERIFY(frames.size() >= 5);
     QVERIFY(frames.size() < 50);
+}
+
+void TestRender_sV::slotTestShutterPresetWeights()
+{
+    // Weights over one frame interval (spec 003, B13)
+    const int n = 16;
+    const QVector<float> off = ShutterPreset_sV::weightsOverInterval(ShutterPreset_sV::Off, n);
+    const QVector<float> film = ShutterPreset_sV::weightsOverInterval(ShutterPreset_sV::Film180, n);
+    const QVector<float> full = ShutterPreset_sV::weightsOverInterval(ShutterPreset_sV::Long360, n);
+    const QVector<float> trail = ShutterPreset_sV::weightsOverInterval(ShutterPreset_sV::Trail, n);
+    for (int i = 0; i < n; i++) {
+        QCOMPARE(off.at(i), 0.f);
+        // 180°: the first half of the interval, equal weights
+        QCOMPARE(film.at(i), i < n/2 ? 1.f : 0.f);
+        // 360°: all samples
+        QCOMPARE(full.at(i), 1.f);
+        // Trail: all weighted, and weights decrease towards the past (the start of the exposure)
+        QVERIFY(trail.at(i) > 0);
+        if (i > 0) {
+            QVERIFY(trail.at(i) > trail.at(i-1));
+        }
+    }
+    // The trail lasts two intervals and fades out
+    const QVector<float> trail2 = ShutterPreset_sV::weightsOverInterval(ShutterPreset_sV::Trail, 2*n, 2);
+    QVERIFY(trail2.last() > 0.9f);
+    QVERIFY(trail2.first() < 0.1f);
+
+    // The preset is recognised from its code; an edited marker makes it a custom function
+    for (ShutterPreset_sV::Preset p : { ShutterPreset_sV::Film180, ShutterPreset_sV::Long360, ShutterPreset_sV::Trail }) {
+        QCOMPARE(ShutterPreset_sV::fromCode(ShutterPreset_sV::code(p, 200)), p);
+    }
+    QCOMPARE(ShutterPreset_sV::fromCode("return 0.5*dy;"), ShutterPreset_sV::Custom);
+    QCOMPARE(ShutterPreset_sV::fromCode("// slowmoVideo preset: nothing\nreturn dy;"), ShutterPreset_sV::Custom);
+    QVERIFY(ShutterFunction_sV(ShutterPreset_sV::code(ShutterPreset_sV::Trail, 25)).fadesOut());
+    QVERIFY(!ShutterFunction_sV(ShutterPreset_sV::code(ShutterPreset_sV::Long360, 25)).fadesOut());
+}
+
+void TestRender_sV::slotTestShutterPresetLength()
+{
+    // A preset's exposure is a fraction of the frame interval in source frames, also when the
+    // render frame rate differs from the source (25 fps source, 60 fps render)
+    std::unique_ptr<Project_sV> project = makeProject(m_clip, m_dir.filePath("presets.sVproj"), false);
+    const double sourceFps = project->frameSource()->fps()->fps();
+    QCOMPARE(sourceFps, 25.0);
+    RenderPreferences_sV prefs;
+    prefs.setFps(Fps_sV(60, 1));
+    for (ShutterPreset_sV::Preset p : { ShutterPreset_sV::Film180, ShutterPreset_sV::Long360, ShutterPreset_sV::Trail }) {
+        ShutterFunction_sV *f = project->shutterFunctions()->presetFunction(p, sourceFps);
+        QVERIFY(f != nullptr);
+        QCOMPARE(f->id(), ShutterPreset_sV::key(p));
+        QCOMPARE(project->shutterFunctions()->presetFunction(p, sourceFps), f); // added once
+        (*project->nodes())[0].setShutterFunctionID(f->id());
+        const qreal t = 1;
+        const Project_sV::FramePlan plan = project->planFrame(t, prefs);
+        const double dy = project->nodes()->sourceTime(t + 1/60.) - project->nodes()->sourceTime(t);
+        QVERIFY(plan.blur);
+        QVERIFY(qAbs((plan.blurEnd - plan.sourceFrame) - ShutterPreset_sV::length(p) * dy * sourceFps) < 1e-4);
+        QCOMPARE(plan.blurFadesOut, p == ShutterPreset_sV::Trail);
+    }
+    QVERIFY(project->shutterFunctions()->presetFunction(ShutterPreset_sV::Off, sourceFps) == nullptr);
+}
+
+void TestRender_sV::slotTestTrailWeights()
+{
+    // The trail preset weights the stacked frames; without the marker the same code is a uniform mean
+    std::unique_ptr<Project_sV> project = makeProject(m_clip, m_dir.filePath("trail.sVproj"), false);
+    const QString trailCode = ShutterPreset_sV::code(ShutterPreset_sV::Trail, 25);
+    QString uniformCode = trailCode;
+    uniformCode.replace(ShutterPreset_sV::marker, "// ");
+    ShutterFunction_sV *trail = project->shutterFunctions()->addFunction(ShutterFunction_sV(trailCode), true);
+    ShutterFunction_sV *uniform = project->shutterFunctions()->addFunction(ShutterFunction_sV(uniformCode), true);
+    RenderPreferences_sV prefs;
+    prefs.setFps(Fps_sV(25, 1));
+    prefs.size = FrameSize_Orig;
+    prefs.interpolation = InterpolationType_Fast;
+    prefs.motionblur = MotionblurType_Stacking;
+
+    (*project->nodes())[0].setShutterFunctionID(trail->id());
+    const Project_sV::FramePlan trailPlan = project->planFrame(0.4, prefs);
+    (*project->nodes())[0].setShutterFunctionID(uniform->id());
+    const Project_sV::FramePlan uniformPlan = project->planFrame(0.4, prefs);
+    QVERIFY(trailPlan.blurFadesOut);
+    QVERIFY(!uniformPlan.blurFadesOut);
+    QCOMPARE(trailPlan.blurEnd, uniformPlan.blurEnd);
+
+    const cv::Mat a = project->renderFrame(trailPlan, prefs);
+    const cv::Mat b = project->renderFrame(uniformPlan, prefs);
+    const cv::Mat newest = project->renderFrame(Project_sV::FramePlan{0.4, trailPlan.blurEnd}, prefs);
+    QCOMPARE(a.type(), CV_16UC3);
+    // The trail is closer to the newest moment of the exposure than the uniform mean
+    QVERIFY(cv::norm(a, newest, cv::NORM_L1) < cv::norm(b, newest, cv::NORM_L1));
+    QVERIFY(cv::norm(a, b, cv::NORM_L1) > 0);
 }

@@ -53,6 +53,7 @@ private:
     void fillTagLists();
 
 private slots:
+    void slotUpdateSixteenBit();
     void slotBrowseImagesDir();
     void slotBrowseVideoFile();
     void slotCodecChanged();
@@ -62,7 +63,6 @@ private slots:
     void slotTagIndexChanged();
 
     void slotSaveSettings();
-    void slotClearFlowCache();
 
 };
 

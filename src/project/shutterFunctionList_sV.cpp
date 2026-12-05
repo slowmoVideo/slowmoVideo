@@ -9,6 +9,7 @@ the Free Software Foundation, either version 3 of the License, or
 */
 
 #include "shutterFunctionList_sV.h"
+#include "shutterPreset_sV.h"
 #include "shutterFunction_sV.h"
 #include "nodeList_sV.h"
 
@@ -87,6 +88,21 @@ ShutterFunction_sV* ShutterFunctionList_sV::addFunction(const ShutterFunction_sV
     }
     m_functions.append(fun);
     return fun;
+}
+
+ShutterFunction_sV* ShutterFunctionList_sV::presetFunction(int preset, double sourceFps)
+{
+    const ShutterPreset_sV::Preset p = ShutterPreset_sV::Preset(preset);
+    const QString id = ShutterPreset_sV::key(p);
+    if (id.isEmpty()) {
+        return nullptr;
+    }
+    if (ShutterFunction_sV *existing = function(id)) {
+        return existing;
+    }
+    ShutterFunction_sV fun(ShutterPreset_sV::code(p, sourceFps));
+    fun.setID(id);
+    return addFunction(fun, false);
 }
 
 bool ShutterFunctionList_sV::removeFunction(const QString id)

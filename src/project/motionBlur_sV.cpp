@@ -9,6 +9,7 @@ the Free Software Foundation, either version 3 of the License, or
 */
 
 #include "motionBlur_sV.h"
+#include "shutterPreset_sV.h"
 #include "project_sV.h"
 #include "abstractFrameSource_sV.h"
 #include "interpolator_sV.h"
@@ -24,15 +25,16 @@ MotionBlur_sV::MotionBlur_sV(Project_sV *project) :
 {
 }
 
-cv::Mat MotionBlur_sV::blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs) noexcept(false)
+cv::Mat MotionBlur_sV::blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs,
+                            bool fadeOut) noexcept(false)
 {
     if (prefs.motionblur == MotionblurType_Nearest) {
         return nearest(startFrame, prefs);
     } else {
         if (replaySpeed > 0.5) {
-            return fastBlur(startFrame, endFrame, prefs);
+            return fastBlur(startFrame, endFrame, prefs, fadeOut);
         } else {
-            return slowmoBlur(startFrame, endFrame, prefs);
+            return slowmoBlur(startFrame, endFrame, prefs, fadeOut);
         }
     }
 }
@@ -42,7 +44,7 @@ cv::Mat MotionBlur_sV::nearest(float startFrame, const RenderPreferences_sV &pre
     return m_project->frameSource()->frameMat(startFrame, prefs.size);
 }
 
-cv::Mat MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs, bool fadeOut) noexcept(false)
 {
     float low, high;
     if (startFrame < endFrame) {
@@ -72,7 +74,7 @@ cv::Mat MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPr
              << ", high: " << high << ", with a distance of " << dist;
 
     if (positions.size() > 1) {
-        return stack(positions, prefs);
+        return stack(positions, prefs, startFrame, endFrame, fadeOut);
     } else {
         throw RangeTooSmallError_sV(QObject::tr("Range too small: Start frame is %1, end frame is %2. "
                                                 "Using normal interpolation.").arg(startFrame).arg(endFrame));
@@ -81,7 +83,7 @@ cv::Mat MotionBlur_sV::fastBlur(float startFrame, float endFrame, const RenderPr
 }
 
 /// \todo fixed distance as additional option
-cv::Mat MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs, bool fadeOut) noexcept(false)
 {
     float low, high;
     if (startFrame < endFrame) {
@@ -109,22 +111,38 @@ cv::Mat MotionBlur_sV::slowmoBlur(float startFrame, float endFrame, const Render
     for (float pos = low; pos <= high; pos += increment) {
         positions << pos;
     }
-    return stack(positions, prefs);
+    return stack(positions, prefs, startFrame, endFrame, fadeOut);
 }
 
-cv::Mat MotionBlur_sV::stack(const QList<float> &positions, const RenderPreferences_sV &prefs) noexcept(false)
+cv::Mat MotionBlur_sV::stack(const QList<float> &positions, const RenderPreferences_sV &prefs,
+                             float startFrame, float endFrame, bool fadeOut) noexcept(false)
 {
     // Mean of the interpolated sub-frames, in float (spec 006, 6b: no motion blur cache on disk)
     cv::Mat sum;
+    if (!fadeOut || endFrame == startFrame) {
+        for (float pos : positions) {
+            const cv::Mat frame = Interpolator_sV::interpolateMat(m_project, pos, prefs.interpolation, prefs.size, prefs.stop);
+            if (sum.empty()) {
+                sum = frame.clone();
+            } else {
+                sum += frame;
+            }
+        }
+        return Interpolator_sV::to16(sum / double(positions.size()));
+    }
+    // Weighted mean (trail preset, spec 003 B13)
+    double weights = 0;
     for (float pos : positions) {
+        const float w = ShutterPreset_sV::weight(ShutterPreset_sV::Trail, (pos - startFrame) / (endFrame - startFrame));
         const cv::Mat frame = Interpolator_sV::interpolateMat(m_project, pos, prefs.interpolation, prefs.size, prefs.stop);
         if (sum.empty()) {
-            sum = frame.clone();
+            sum = frame * w;
         } else {
-            sum += frame;
+            sum += frame * w;
         }
+        weights += w;
     }
-    return Interpolator_sV::to16(sum / double(positions.size()));
+    return Interpolator_sV::to16(sum / weights);
 }
 
 void MotionBlur_sV::setSlowmoSamples(int slowmoSamples)

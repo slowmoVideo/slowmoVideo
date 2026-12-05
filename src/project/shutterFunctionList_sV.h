@@ -58,6 +58,11 @@ public:
       \return \c false if a function with the given \c id could not be found.
       */
     bool removeFunction(const QString id);
+    /**
+      The shutter function of a preset (spec 003, B13), added with the preset's key as ID if it is
+      not in the list yet. The code uses \c sourceFps. Returns nullptr for Off and Custom.
+      */
+    ShutterFunction_sV* presetFunction(int preset, double sourceFps);
 
 private:
     QList<ShutterFunction_sV*> m_functions;

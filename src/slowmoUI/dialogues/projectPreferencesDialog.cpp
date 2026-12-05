@@ -17,6 +17,12 @@ ProjectPreferencesDialog::ProjectPreferencesDialog(Project_sV *project, QWidget 
     m_cacheLocationChanged(false)
 {
     ui->setupUi(this);
+    const QString fpsTip = tr("<p>Frame rate of the output frame numbers shown on the canvas, e.g. 30/1 or "
+                              "30000/1001. Display only: the render frame rate is set in the render dialog.</p>");
+    ui->lCanvas_xAxisFPS->setToolTip(fpsTip);
+    ui->canvas_xAxisFPS->setToolTip(fpsTip);
+    ui->cacheNextToProject->setToolTip(tr("<p>Keeps edited optical flow in a folder next to the project file "
+                                          "instead of the cache folder, so it moves with the project.</p>"));
     ui->canvas_xAxisFPS->setText(m_projectPrefs->canvas_xAxisFPS().toString());
     ui->cacheNextToProject->setChecked(m_project->cacheNextToProject());
     ui->cacheNextToProject->setEnabled(!m_project->projectFilename().isEmpty());

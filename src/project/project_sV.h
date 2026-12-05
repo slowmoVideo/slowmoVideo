@@ -174,6 +174,7 @@ public:
         float sourceFrame = 0;   ///< Source position (frames)
         bool blur = false;       ///< Motion blur from sourceFrame to blurEnd
         float blurEnd = 0;
+        bool blurFadesOut = false; ///< Trail preset: moments near sourceFrame weigh less (003 B13)
         float replaySpeed = 0;
         /// Source frames the frame is made of (to decode them in order before rendering)
         QList<int> sourceFrames(int framesCount) const;
