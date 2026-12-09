@@ -161,6 +161,8 @@ Fixes from the first host test (spec 007):
 * Changed: Preview videos have a keyframe in every frame and an index per segment, so any frame is shown within a few milliseconds; they are about 1.7 times as large. Existing previews are built again once (cache folder `proxy2`)
 * Fixed: "Preparing preview …" was small, showed no progress and stayed after the preview was ready. The monitors now show it at twice the font size with the progress in percent, and show the frame as soon as its part of the preview is ready, without moving the mouse; playback does the same
 * Added: Shift+Space (View → Play from start, also in the toolbar) plays the curve from its first node; during playback it starts again from there
+* Changed: The New Project dialog groups the project folder and file name under "Project" and the choice between video file and images under "Image Source"
+* Changed: The translation files contain all new texts (to be translated)
 
 Packaging (spec 002):
 
