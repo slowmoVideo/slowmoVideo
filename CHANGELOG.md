@@ -154,6 +154,10 @@ Usability, batch 2 (spec 003):
 * Fixed: A custom render section set in the render dialog was ignored; the whole curve was rendered
 * Changed: libsvflow and the flow tools print nothing; filling gaps in a flow no longer prints two lines per pixel
 
+Fixes from the first host test (spec 007):
+
+* Fixed: `make appimage` failed in the unit tests (`libswresample.so.6` not found); the FFmpeg library path is now set before the tests run
+
 Packaging (spec 002):
 
 * Changed: The AppImage is built on Ubuntu 24.04 with Qt 6 and linuxdeploy, and runs on distributions with glibc 2.39 or newer (Ubuntu 24.04+, Debian 13+, Fedora 40+)

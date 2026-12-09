@@ -28,6 +28,11 @@ VERSION=$(git -C "$SRC" describe --tags --dirty=-dev 2>/dev/null || echo dev)
 export VERSION
 echo "Building the slowmoVideo AppImage, version $VERSION"
 
+# The unit tests and linuxdeploy load the FFmpeg and Qt libraries from here. RUNPATH in the
+# build tree covers only the libraries linked directly, not their dependencies (libavcodec
+# needs libswresample, for example), so the library path is set before the tests.
+export LD_LIBRARY_PATH="$QT_DIR/lib:$FFMPEG_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
 # Build and test
 cmake -S "$SRC" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
@@ -43,8 +48,6 @@ DESTDIR="$APPDIR" cmake --install "$BUILD"
 
 # Bundle libraries and Qt plugins
 export QMAKE="$QT_DIR/bin/qmake"
-# linuxdeploy finds the FFmpeg libraries through LD_LIBRARY_PATH
-export LD_LIBRARY_PATH="$QT_DIR/lib:$FFMPEG_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 # On linuxdeploy's excludelist, but missing on minimal systems (e.g. a Debian 13 container),
 # and needed by bundled libraries (Kerberos via Qt Network, libgcrypt via D-Bus/libsystemd).
 # --library deploys them anyway.
