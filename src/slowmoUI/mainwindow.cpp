@@ -290,6 +290,16 @@ void MainWindow::createPreviewLoader()
         FrameMonitor *monitor = channel == PreviewLoader_sV::InputMonitor ? m_wInputMonitor : m_wCurveMonitor;
         monitor->slotLoadImage(image);
     });
+    connect(m_previewLoader, &PreviewLoader_sV::frameNotReady, this, [this](int channel, int) {
+        (channel == PreviewLoader_sV::InputMonitor ? m_wInputMonitor : m_wCurveMonitor)->slotShowNotReady();
+    });
+    // Frames that were not ready are loaded when their segment is (spec 007, H3)
+    connect(m_project->frameSource(), &AbstractFrameSource_sV::signalPreviewSegmentsReady,
+            m_previewLoader, &PreviewLoader_sV::retryNotReady);
+    for (FrameMonitor *monitor : {m_wInputMonitor, m_wCurveMonitor}) {
+        connect(m_project->frameSource(), &AbstractFrameSource_sV::signalPreviewProgress,
+                monitor, &FrameMonitor::slotSetPreviewProgress);
+    }
 }
 
 void MainWindow::createPlayback()

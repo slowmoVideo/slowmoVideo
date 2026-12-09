@@ -204,9 +204,31 @@ void ImageDisplay::wheelEvent(QWheelEvent *e)
 }
 
 
+void ImageDisplay::setMessage(const QString &message)
+{
+    if (message != m_message) {
+        m_message = message;
+        update();
+    }
+}
+
 void ImageDisplay::paintEvent(QPaintEvent *e)
 {
     QFrame::paintEvent(e);
+    if (!m_message.isEmpty()) {
+        QPainter p(this);
+        p.fillRect(contentsRect(), QColor(40, 40, 40));
+        QFont font = p.font();
+        if (font.pointSizeF() > 0) {
+            font.setPointSizeF(2 * font.pointSizeF());
+        } else {
+            font.setPixelSize(2 * font.pixelSize());
+        }
+        p.setFont(font);
+        p.setPen(QColor(220, 220, 220));
+        p.drawText(contentsRect().adjusted(8, 8, -8, -8), Qt::AlignCenter | Qt::TextWordWrap, m_message);
+        return;
+    }
     if (!m_image.isNull()) {
         QPainter p(this);
 

@@ -18,7 +18,6 @@ the Free Software Foundation, either version 3 of the License, or
 #include <opencv2/imgproc.hpp>
 
 #include <QDir>
-#include <QPainter>
 #include <QTimer>
 
 AbstractFrameSource_sV::AbstractFrameSource_sV(const Project_sV *project) :
@@ -132,13 +131,7 @@ QImage AbstractFrameSource_sV::previewFrame(const uint frame)
             qWarning() << "Preview of frame" << frame << ":" << err.message();
         }
     }
-    // Placeholder until the proxy of this frame is ready
-    QImage placeholder(Proxy_sV::sizeFor(frameSize()), QImage::Format_RGB32);
-    placeholder.fill(QColor(40, 40, 40));
-    QPainter p(&placeholder);
-    p.setPen(QColor(200, 200, 200));
-    p.drawText(placeholder.rect(), Qt::AlignCenter, tr("Preparing preview …"));
-    return placeholder;
+    return QImage(); // not ready; the monitor says so
 }
 
 void AbstractFrameSource_sV::initialize()
@@ -176,6 +169,14 @@ bool AbstractFrameSource_sV::initialized() const
 void AbstractFrameSource_sV::slotProxyProgress()
 {
     if (m_proxyBuilder != nullptr) {
+        const int64_t done = m_proxyBuilder->done();
+        const int64_t total = qMax<int64_t>(1, m_proxyBuilder->total());
+        emit signalPreviewProgress(int(done * 100 / total));
+        const int64_t ready = done / Proxy_sV::segmentLength();
+        if (ready != m_readySegments) {
+            m_readySegments = ready;
+            emit signalPreviewSegmentsReady();
+        }
         emit signalTaskProgress(int(m_proxyBuilder->done()));
         emit signalTaskItemDescription(tr("Preparing the preview: frame %1 of %2")
                                        .arg(m_proxyBuilder->done()).arg(m_proxyBuilder->total()));
@@ -195,6 +196,8 @@ void AbstractFrameSource_sV::slotProxyFinished()
         m_proxyBuilder = nullptr;
     }
     emit signalTaskProgress(int(framesCount()));
+    emit signalPreviewProgress(m_proxyError.isEmpty() ? 100 : -1);
+    emit signalPreviewSegmentsReady();
     emit signalAllTasksFinished();
     if (m_project != nullptr) {
         m_project->maintainCache(); // the proxy may have exceeded the disk budget

@@ -33,9 +33,16 @@ public slots:
     void slotLoadImage(const QImage &image);
     /// Shows no frame
     void slotClear();
+    /// The requested frame is not ready yet: shows "Preparing preview … N %" until the next frame
+    void slotShowNotReady();
+    /// Progress of building the preview in percent; negative if it failed (spec 007, H3)
+    void slotSetPreviewProgress(int percent);
 
 private:
     Ui::FrameMonitor *ui;
+    bool m_waiting = false;
+    int m_progress = 0;
+    void updateMessage();
 };
 
 #endif // INPUTMONITOR_H

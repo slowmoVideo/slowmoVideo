@@ -164,8 +164,8 @@ void PreviewLoader_sV::deliver(const Result &result)
         return; // out of date
     }
     if (m_timing) {
-        qInfo().noquote() << QString("Preview timing: channel %1, frame %2 shown %3 ms after the request")
-                             .arg(result.channel).arg(result.frame)
+        qInfo().noquote() << QString("Preview timing: channel %1, frame %2 %3 %4 ms after the request")
+                             .arg(result.channel).arg(result.frame).arg(result.ready ? "shown" : "not ready")
                              .arg((m_clock.nsecsElapsed() - m_requested.value(result.channel)) / 1e6, 0, 'f', 1);
     }
     if (result.ready) {

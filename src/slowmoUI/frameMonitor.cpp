@@ -30,12 +30,39 @@ FrameMonitor::~FrameMonitor()
 
 void FrameMonitor::slotClear()
 {
+    m_waiting = false;
+    m_progress = 0;
+    updateMessage();
     ui->imageDisplay->clearImage();
+}
+
+void FrameMonitor::slotShowNotReady()
+{
+    m_waiting = true;
+    updateMessage();
+}
+
+void FrameMonitor::slotSetPreviewProgress(int percent)
+{
+    m_progress = percent;
+    updateMessage();
+}
+
+void FrameMonitor::updateMessage()
+{
+    QString message;
+    if (m_waiting) {
+        message = m_progress < 0 ? tr("No preview available")
+                                 : tr("Preparing preview … %1 %").arg(qBound(0, m_progress, 99));
+    }
+    ui->imageDisplay->setMessage(message);
 }
 
 void FrameMonitor::slotLoadImage(const QImage &image)
 {
     if (!image.isNull()) {
+        m_waiting = false;
+        updateMessage();
         ui->imageDisplay->loadImage(image);
         ui->imageDisplay->update();
     }

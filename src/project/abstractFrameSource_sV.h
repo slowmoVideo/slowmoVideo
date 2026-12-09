@@ -87,8 +87,8 @@ public:
     /// frameMat() rounded to 8 bit (\c Format_RGB32), e.g. for display and optical flow
     QImage frameAt(const uint frame, const FrameSize frameSize = FrameSize_Orig) noexcept(false);
     /**
-      Small frame for display (monitors), from the proxy video. A placeholder if the proxy
-      of this frame is not ready yet. Thread-safe; the last previewCacheSize() frames are kept
+      Small frame for display (monitors), from the proxy video. A null image if the proxy
+      of this frame is not ready yet (spec 007, H3). Thread-safe; the last previewCacheSize() frames are kept
       in memory. Decodes, so the UI thread uses a PreviewLoader_sV instead (spec 007, H2).
       */
     virtual QImage previewFrame(const uint frame);
@@ -119,6 +119,10 @@ signals:
     void signalTaskProgress(int progress);
     void signalTaskItemDescription(const QString desc);
     void signalAllTasksFinished();
+    /// Progress of building the preview in percent (100 when complete), at least once per second
+    void signalPreviewProgress(int percent);
+    /// More preview segments are ready: frames that were not ready may be now
+    void signalPreviewSegmentsReady();
 
 public slots:
     /// Stops building the proxy video; it continues from the last finished segment next time.
@@ -141,6 +145,7 @@ private:
     QCache<uint, QImage> m_previewCache;
     ProxyBuilder_sV *m_proxyBuilder;
     QTimer *m_progressTimer;
+    int64_t m_readySegments = 0;
     QString m_proxyError;
 
 private slots:

@@ -37,6 +37,11 @@ public slots:
     void loadImage(const QImage img);
     /// Shows no image (e.g. after loading another project)
     void clearImage();
+    /**
+      Shows \c message instead of the image, centred on a dark background at twice the normal
+      font size, whatever the image scale; an empty message shows the image again. Repaints.
+      */
+    void setMessage(const QString &message);
     /// Loads the overlay that will be painted over the image; does \em not call repaint() either.
     /// \return \c false if the image sizes do not match
     bool loadOverlay(const QImage img);
@@ -58,6 +63,7 @@ protected slots:
 private:
     QImage m_image;
     QImage m_overlay;
+    QString m_message;
 
     QAction *m_aScaling;
     QAction *m_aExportImage;
