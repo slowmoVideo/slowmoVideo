@@ -160,6 +160,7 @@ Fixes from the first host test (spec 007):
 * Fixed: Moving the mouse over the canvas no longer lags or blocks the window (#177). The monitors load their frames in a background thread, and only the newest frame under the mouse is loaded; the last 64 frames are kept in memory. Playback reads ahead in the same way
 * Changed: Preview videos have a keyframe in every frame and an index per segment, so any frame is shown within a few milliseconds; they are about 1.7 times as large. Existing previews are built again once (cache folder `proxy2`)
 * Fixed: "Preparing preview …" was small, showed no progress and stayed after the preview was ready. The monitors now show it at twice the font size with the progress in percent, and show the frame as soon as its part of the preview is ready, without moving the mouse; playback does the same
+* Added: Shift+Space (View → Play from start, also in the toolbar) plays the curve from its first node; during playback it starts again from there
 
 Packaging (spec 002):
 

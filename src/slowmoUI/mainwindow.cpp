@@ -319,6 +319,21 @@ void MainWindow::createPlayback()
         }
     });
 
+    // Replays from the start of the curve, also while playing (spec 007, H4)
+    m_aPlayFromStart = new QAction(tr("Play from &start"), this);
+    m_aPlayFromStart->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_Space));
+    m_aPlayFromStart->setShortcutContext(Qt::WindowShortcut);
+    m_aPlayFromStart->setIcon(style()->standardIcon(QStyle::SP_MediaSkipBackward));
+    m_aPlayFromStart->setToolTip(tr("Play the curve from its first node (Shift+Space); "
+                                    "during playback, start again from there."));
+    m_aPlayFromStart->setStatusTip(m_aPlayFromStart->toolTip());
+    connect(m_aPlayFromStart, &QAction::triggered, this, [this]() {
+        if (m_project->nodes()->size() >= 2) {
+            m_wCanvas->slotSetPlayhead(m_project->nodes()->startTime());
+        }
+        m_playback->play(m_project->nodes()->size() >= 2 ? m_project->nodes()->startTime() : 0);
+    });
+
     m_aSmoothPreview = new QAction(tr("Smooth p&review"), this);
     m_aSmoothPreview->setCheckable(true);
     m_aSmoothPreview->setChecked(m_settings.value("ui/smoothPreview", false).toBool());
@@ -334,8 +349,10 @@ void MainWindow::createPlayback()
 
     QAction *beforeSnap = m_aSnapToFrames;
     ui->menuView->insertAction(beforeSnap, m_aPlay);
+    ui->menuView->insertAction(beforeSnap, m_aPlayFromStart);
     ui->menuView->insertAction(beforeSnap, m_aSmoothPreview);
     ui->menuView->insertSeparator(beforeSnap);
+    ui->mainToolBar->addAction(m_aPlayFromStart);
     ui->mainToolBar->addAction(m_aPlay);
     ui->mainToolBar->addAction(m_aSmoothPreview);
     ui->mainToolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -352,7 +369,9 @@ void MainWindow::updatePlayAction(bool playing)
     m_aPlay->setIcon(style()->standardIcon(playing ? QStyle::SP_MediaPause : QStyle::SP_MediaPlay));
     m_aPlay->setText(playing ? tr("&Pause") : tr("&Play"));
     m_aPlay->setToolTip(tr("Play the curve from the playhead in real time at the render frame rate "
-                           "(Space). Click below the curve, on the time axis, to move the playhead."));
+                           "(Space; Shift+Space plays from the start). Click below the curve, on the "
+                           "time axis, to move the playhead."));
+    m_aPlay->setStatusTip(m_aPlay->toolTip());
 }
 
 void MainWindow::createEditMenu()
@@ -739,7 +758,8 @@ void MainWindow::displayHelp(QPainter &davinci) const
             + tr("\nAdd node: Click   Move nodes: Drag")
             + tr("\n  [Ctrl] Drag: one axis only   [Shift] Drag: no snapping to frames")
             + tr("\nUndo: Ctrl+Z   Redo: Ctrl+Shift+Z")
-            + tr("\nPlay/pause: Space   Move the playhead: click below the curve");
+            + tr("\nPlay/pause: Space   Play from the start: Shift+Space\n"
+                 "Move the playhead: click below the curve");
 
     QRect content;
     const QPoint topLeft(10, 10);

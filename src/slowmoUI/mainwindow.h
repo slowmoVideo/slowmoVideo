@@ -104,6 +104,7 @@ private:
     /// Timeline preview (spec 003 B14)
     Playback *m_playback;
     QAction *m_aPlay;
+    QAction *m_aPlayFromStart;
     QAction *m_aSmoothPreview;
     void createPlayback();
     void updatePlayAction(bool playing);
