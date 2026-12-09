@@ -55,6 +55,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/cacheLocation_sV.h"
 #include "project/videoFrameSource_sV.h"
 #include "project/previewLoader_sV.h"
+#include "project/recentProjects_sV.h"
 
 // for editing optical flow
 #include "flowEdit/flowEditWindow.h"
@@ -80,6 +81,7 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     setCentralWidget(m_wCanvas);
     
     createActions();
+    createRecentMenu();
     createDockWindows();
     createPreviewLoader();
     createPlayback();
@@ -510,6 +512,7 @@ void MainWindow::slotNewProject()
                 writer.saveProject(project, npd.projectFilename());
                 statusBar()->showMessage(QString(tr("Saved project as: %1")).arg(npd.projectFilename()));
                 setWindowModified(false);
+                addRecentProject(npd.projectFilename());
             } catch (Error_sV &err) {
                 QMessageBox(QMessageBox::Warning, tr("Error writing project file"), err.message()).exec();
             }
@@ -597,6 +600,78 @@ void MainWindow::slotEditFlow(int frame)
     window->loadFlow(file);
     window->show();
 }
+void MainWindow::createRecentMenu()
+{
+    m_recentMenu = new QMenu(tr("Open &Recent"), this);
+    m_recentMenu->setToolTipsVisible(true);
+    ui->menuSlowmoVideo_UI->insertMenu(ui->actionSave, m_recentMenu);
+    // Missing files are marked when the menu opens
+    connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::updateRecentMenu);
+    updateRecentMenu();
+}
+
+void MainWindow::updateRecentMenu()
+{
+    m_recentMenu->clear();
+    const QStringList paths = RecentProjects_sV(m_settings).list();
+    QStringList names;
+    for (const QString &path : paths) {
+        names << QFileInfo(path).fileName();
+    }
+    for (int i = 0; i < paths.size(); i++) {
+        const QString &path = paths.at(i);
+        const QFileInfo info(path);
+        QString text = names.at(i);
+        if (names.count(text) > 1) {
+            text += QString(" — %1").arg(QDir::toNativeSeparators(info.absolutePath()));
+        }
+        const bool exists = info.isFile();
+        if (!exists) {
+            text = tr("%1 (not found)").arg(text);
+        }
+        text.replace("&", "&&");
+        // &1 … &9, &0 for the tenth
+        QAction *action = m_recentMenu->addAction(QString("&%1 %2").arg((i + 1) % 10).arg(text));
+        action->setToolTip(QDir::toNativeSeparators(path));
+        if (!exists) {
+            // Greyed out, but it can still be chosen to remove it
+            QFont font = action->font();
+            font.setItalic(true);
+            action->setFont(font);
+            action->setIcon(style()->standardIcon(QStyle::SP_MessageBoxWarning));
+        }
+        connect(action, &QAction::triggered, this, [this, path]() { openRecentProject(path); });
+    }
+    m_recentMenu->addSeparator();
+    QAction *clear = m_recentMenu->addAction(tr("&Clear Recent Projects"));
+    connect(clear, &QAction::triggered, this, [this]() {
+        RecentProjects_sV(m_settings).clear();
+        updateRecentMenu();
+    });
+    m_recentMenu->setEnabled(!paths.isEmpty());
+}
+
+void MainWindow::addRecentProject(const QString &path)
+{
+    RecentProjects_sV(m_settings).add(path);
+    updateRecentMenu();
+}
+
+void MainWindow::openRecentProject(const QString &path)
+{
+    if (!QFileInfo(path).isFile()) {
+        QMessageBox::information(this, tr("Open Recent"),
+                                 tr("The project %1 does not exist any more. It is removed from the list.")
+                                 .arg(QDir::toNativeSeparators(path)));
+        RecentProjects_sV(m_settings).remove(path);
+        updateRecentMenu();
+        return;
+    }
+    if (okToContinue()) {
+        loadProject(path);
+    }
+}
+
 void MainWindow::slotLoadProjectDialog()
 {
 	if (okToContinue()) {
@@ -622,6 +697,7 @@ void MainWindow::loadProject(QString path)
         }
         m_projectPath = path;
         loadProject(project);
+        addRecentProject(path);
         // After the main window is shown (a project given on the command line is loaded before)
         QTimer::singleShot(0, this, [this]() {
             askAboutOldCache();
@@ -725,6 +801,7 @@ void MainWindow::slotSaveProject(QString filename)
             }
             m_project->undoStack()->setClean();
             setWindowModified(false);
+            addRecentProject(filename);
         } catch (Error_sV &err) {
             QMessageBox(QMessageBox::Warning, tr("Error writing project file"), err.message()).exec();
         }

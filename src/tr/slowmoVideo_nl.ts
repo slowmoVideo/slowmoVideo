@@ -735,12 +735,12 @@ p, li { white-space: pre-wrap; }
         <translation type="vanished">Openen</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="191"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="193"/>
         <source>Save</source>
         <translation>Opslaan</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="188"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="190"/>
         <source>Quit</source>
         <translation>Afsluiten</translation>
     </message>
@@ -902,239 +902,264 @@ p, li { white-space: pre-wrap; }
         <translation>Foutopsporingsvenster</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="89"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="91"/>
         <source>Preview %p %</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="90"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="92"/>
         <source>The preview video for the monitors is being prepared. The project can be used meanwhile.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="187"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="189"/>
         <source>Show help overlay</source>
         <translation>Hulp tonen</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="189"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="191"/>
         <source>New project</source>
         <translation>Nieuw project</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="190"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="192"/>
         <source>Open project</source>
         <translation>Project openen</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="192"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="194"/>
         <source>Save as ...</source>
         <translation>Opslaan als…</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="193"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="195"/>
         <source>Abort move</source>
         <translation>Verplaatsen afbreken</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="194"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="196"/>
         <source>Unselect all</source>
         <translation>Niets selecteren</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="195"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="197"/>
         <source>Delete selected nodes</source>
         <translation>Geselecteerde punten wissen</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="196"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="198"/>
         <source>Selecting tool</source>
         <translation>Selectiegereedschap</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="197"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="199"/>
         <source>Move tool</source>
         <translation>Verplaatsgereedschap</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="198"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="200"/>
         <source>Insert label (tag)</source>
         <translation>Label toekennen</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="244"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="246"/>
         <source>Input monitor</source>
         <translation>Invoerscherm</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="250"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="252"/>
         <source>Curve monitor</source>
         <translation>Krommescherm</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="256"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="258"/>
         <source>Render preview</source>
         <translation>Voorvertonen</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="261"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="263"/>
         <source>Node</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="268"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="270"/>
         <source>&amp;Snap to frames</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="271"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="273"/>
         <source>Snap nodes and tags to output and source frames. Hold Shift while dragging to place a node freely.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="323"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="325"/>
         <source>Play from &amp;start</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="327"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="329"/>
         <source>Play the curve from its first node (Shift+Space); during playback, start again from there.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="337"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="339"/>
         <source>Smooth p&amp;review</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="340"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="342"/>
         <source>Play with interpolated frames (Fast interpolation on the preview frames) instead of the nearest source frame. Smoother, but needs more processor time; frames that are not ready in time are shown without interpolation. Off by default.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="370"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="372"/>
         <source>&amp;Pause</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="370"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="372"/>
         <source>&amp;Play</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="371"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="373"/>
         <source>Play the curve from the playhead in real time at the render frame rate (Space; Shift+Space plays from the start). Click below the curve, on the time axis, to move the playhead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="379"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="381"/>
         <source>&amp;Edit</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="382"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="384"/>
         <source>&amp;Undo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="384"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="386"/>
         <source>&amp;Redo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="392"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="394"/>
         <source>&amp;Delete selected nodes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="393"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="395"/>
         <source>U&amp;nselect all</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="394"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="396"/>
         <source>Insert &amp;tag …</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="398"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="400"/>
         <source>&amp;Select tool (add, select and move nodes)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="400"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="402"/>
         <source>&amp;Move tool (shift all nodes right of the mouse)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="412"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="414"/>
         <source>slowmoUI</source>
         <translation>slowmoUI</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="413"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="415"/>
         <source>The document has been modified.
 Do you want to save your changes?</source>
         <translation>Het bestand is bewerkt.
 Wilt u de aanpassingen opslaan?</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="511"/>
-        <location filename="../slowmoUI/mainwindow.cpp" line="719"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="513"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="795"/>
         <source>Saved project as: %1</source>
         <translation>Het project is opgeslagen als ‘%1’</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="514"/>
-        <location filename="../slowmoUI/mainwindow.cpp" line="729"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="517"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="806"/>
         <source>Error writing project file</source>
         <translation>Het bestand kan niet worden weggeschreven</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="575"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="578"/>
         <source>slowmoVideo</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="590"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="593"/>
         <source>Edit optical flow</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="604"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="605"/>
+        <source>Open &amp;Recent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../slowmoUI/mainwindow.cpp" line="630"/>
+        <source>%1 (not found)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../slowmoUI/mainwindow.cpp" line="646"/>
+        <source>&amp;Clear Recent Projects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../slowmoUI/mainwindow.cpp" line="663"/>
+        <source>Open Recent</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../slowmoUI/mainwindow.cpp" line="664"/>
+        <source>The project %1 does not exist any more. It is removed from the list.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../slowmoUI/mainwindow.cpp" line="679"/>
         <source>Load Project</source>
         <translation>Project laden</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="604"/>
-        <location filename="../slowmoUI/mainwindow.cpp" line="738"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="679"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="815"/>
         <source>slowmoVideo projects (*.sVproj)</source>
         <translation>slowmoVideo-projecten (*.sVproj)</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="621"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="696"/>
         <source>Warning</source>
         <translation>Waarschuwing</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="631"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="707"/>
         <source>Frame source error</source>
         <translation>Fout in bronframe</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="633"/>
-        <location filename="../slowmoUI/mainwindow.cpp" line="943"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="709"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="1020"/>
         <source>Error</source>
         <translation>Foutmelding</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="653"/>
-        <location filename="../slowmoUI/mainwindow.cpp" line="666"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="729"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="742"/>
         <source>Old cache folders</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="654"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="730"/>
         <source>The project folder contains folders from an older version of slowmoVideo. They are no longer used; frames and flow are now kept in %1.
 
 %2
@@ -1143,93 +1168,93 @@ They use %3. Delete them?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="660"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="736"/>
         <source>Delete</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="661"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="737"/>
         <source>Keep</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="667"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="743"/>
         <source>Some of the old cache folders could not be deleted.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="684"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="760"/>
         <source>Variable frame rate</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="685"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="761"/>
         <source>%1 has a variable frame rate. slowmoVideo uses its %2 frames one after the other at %3 fps, so times in the project can differ slightly from the times in the video.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="703"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="779"/>
         <source>No filename given, won&apos;t save. (Perhaps an empty project?)</source>
         <translation>Er is geen bestandsnaam opgegeven. (Is dit een blanco project?)</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="712"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="788"/>
         <source>Save As</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="713"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="789"/>
         <source>The cache of the project could not be copied completely to %1. Missing frames and flow will be computed again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="735"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="812"/>
         <source>Save project</source>
         <translation>Project opslaan</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="757"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="834"/>
         <source>
 Navigation: [Shift] Scroll, Drag, [Ctrl] Scroll to zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="758"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="835"/>
         <source>
 Add node: Click   Move nodes: Drag</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="759"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="836"/>
         <source>
   [Ctrl] Drag: one axis only   [Shift] Drag: no snapping to frames</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="760"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="837"/>
         <source>
 Undo: Ctrl+Z   Redo: Ctrl+Shift+Z</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="761"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="838"/>
         <source>
 Play/pause: Space   Play from the start: Shift+Space
 Move the playhead: click below the curve</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="904"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="981"/>
         <source>Finished in %1. Written to %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="910"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="987"/>
         <source>Rendering stopped after %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="963"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="1040"/>
         <source>The preview could not be prepared: %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1246,12 +1271,12 @@ Move nodes: [Ctrl]  Drag</source>
 Punten verplaatsen: [Ctrl]  Verslepen</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="805"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="882"/>
         <source>empty project</source>
         <translation>Blanco project</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="891"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="968"/>
         <source>Rendering progress</source>
         <translation>Laadvoortgang</translation>
     </message>
@@ -1268,7 +1293,7 @@ Punten verplaatsen: [Ctrl]  Verslepen</translation>
         <translation type="vanished">Frame-extraheerproces</translation>
     </message>
     <message>
-        <location filename="../slowmoUI/mainwindow.cpp" line="995"/>
+        <location filename="../slowmoUI/mainwindow.cpp" line="1072"/>
         <source>Flow monitor</source>
         <translation>Optiekmonitor</translation>
     </message>

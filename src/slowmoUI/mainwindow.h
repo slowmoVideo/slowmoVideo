@@ -97,6 +97,13 @@ private:
     QAction *m_aToolMove;
     QActionGroup *m_toolGroup;
 
+    /// File → Open Recent (spec 007, H6)
+    QMenu *m_recentMenu = nullptr;
+    void createRecentMenu();
+    void updateRecentMenu();
+    void addRecentProject(const QString &path);
+    void openRecentProject(const QString &path);
+
     /// Loads the monitor frames off the UI thread (spec 007, H2); one per project, deleted before it
     PreviewLoader_sV *m_previewLoader = nullptr;
     void createPreviewLoader();

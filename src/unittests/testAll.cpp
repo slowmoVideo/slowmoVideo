@@ -15,6 +15,7 @@
 #include "testBitDepth_sV.h"
 #include "testMediaSource_sV.h"
 #include "testPreviewLoader_sV.h"
+#include "testRecentProjects_sV.h"
 
 #include <QtTest/QtTest>
 #include <QCoreApplication>
@@ -78,6 +79,9 @@ int main(int argc, char *argv[])
 
     TestPreviewLoader_sV previewLoader;
     status |= QTest::qExec(&previewLoader);
+
+    TestRecentProjects_sV recentProjects;
+    status |= QTest::qExec(&recentProjects);
 
     return status;
 }

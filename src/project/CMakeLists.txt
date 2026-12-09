@@ -25,6 +25,7 @@ add_library(sVproj STATIC
   interpolator_sV.cpp
   previewInterpolator_sV.cpp
   previewLoader_sV.cpp
+  recentProjects_sV.cpp
   shutterFunction_sV.cpp
   shutterFunctionList_sV.cpp
   shutterPreset_sV.cpp
