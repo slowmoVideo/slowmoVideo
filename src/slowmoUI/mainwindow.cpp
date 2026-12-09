@@ -54,6 +54,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/projectPreferences_sV.h"
 #include "project/cacheLocation_sV.h"
 #include "project/videoFrameSource_sV.h"
+#include "project/previewLoader_sV.h"
 
 // for editing optical flow
 #include "flowEdit/flowEditWindow.h"
@@ -80,6 +81,7 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     
     createActions();
     createDockWindows();
+    createPreviewLoader();
     createPlayback();
 
     m_previewProgress = new QProgressBar(this);
@@ -111,11 +113,39 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     if (!projectPath.isEmpty()) {
         loadProject(projectPath);
     }
+
+    if (qEnvironmentVariableIntValue("SV_PREVIEW_TIMING") != 0) {
+        // Measures UI-thread stalls (spec 007, H2): a 10 ms timer, the largest gap per second
+        auto *tick = new QTimer(this);
+        auto *clock = new QElapsedTimer();
+        clock->start();
+        auto last = std::make_shared<qint64>(0);
+        auto largest = std::make_shared<qint64>(0);
+        auto reported = std::make_shared<qint64>(0);
+        connect(tick, &QTimer::timeout, this, [=]() {
+            const qint64 now = clock->nsecsElapsed();
+            *largest = qMax(*largest, now - *last);
+            *last = now;
+            if (now - *reported >= 1000000000) {
+                if (*largest > 20000000) {
+                    qInfo().noquote() << QString("UI stall: largest gap between 10 ms ticks %1 ms")
+                                         .arg(*largest / 1e6, 0, 'f', 1);
+                }
+                *largest = 0;
+                *reported = now;
+            }
+        });
+        connect(this, &QObject::destroyed, [clock]() { delete clock; });
+        tick->setTimerType(Qt::PreciseTimer);
+        tick->start(10);
+    }
 }
 
 MainWindow::~MainWindow()
 {
     m_playback->stop();
+    delete m_previewLoader; // uses the frame source of the project
+    m_previewLoader = nullptr;
     delete ui;
     delete m_wInputMonitor;
     delete m_wCurveMonitor;
@@ -252,10 +282,20 @@ void MainWindow::createDockWindows()
     ui->menuView->insertSeparator(beforeDebug);
 }
 
+void MainWindow::createPreviewLoader()
+{
+    delete m_previewLoader;
+    m_previewLoader = new PreviewLoader_sV(m_project->frameSource(), this);
+    connect(m_previewLoader, &PreviewLoader_sV::frameReady, this, [this](int channel, int, const QImage &image) {
+        FrameMonitor *monitor = channel == PreviewLoader_sV::InputMonitor ? m_wInputMonitor : m_wCurveMonitor;
+        monitor->slotLoadImage(image);
+    });
+}
+
 void MainWindow::createPlayback()
 {
     m_playback = new Playback(this);
-    m_playback->setProject(m_project);
+    m_playback->setProject(m_project, m_previewLoader);
 
     m_aPlay = new QAction(this);
     m_aPlay->setShortcut(QKeySequence(Qt::Key_Space));
@@ -467,8 +507,11 @@ void MainWindow::loadProject(Project_sV *project)
     if (m_project != nullptr) {
         projTemp = m_project;
     }
-    m_playback->setProject(project);
+    m_playback->setProject(nullptr, nullptr);
     m_project = project;
+    // The loader of the old project stops before that project is deleted
+    createPreviewLoader();
+    m_playback->setProject(m_project, m_previewLoader);
     m_wCanvas->load(m_project);
     m_wCanvas->slotSetPlayhead(-1);
     // No frame of the previous project stays visible (F19)
@@ -706,7 +749,7 @@ void MainWindow::displayHelp(QPainter &davinci) const
 void MainWindow::slotForwardInputPosition(qreal frame)
 {
     if (0 <= frame && frame < m_project->frameSource()->framesCount()) {
-        m_wInputMonitor->slotLoadImage(m_project->frameSource()->previewFrame(qFloor(frame)));
+        m_previewLoader->request(PreviewLoader_sV::InputMonitor, qFloor(frame));
     }
 }
 void MainWindow::slotForwardCurveSrcPosition(qreal frame)
@@ -715,7 +758,7 @@ void MainWindow::slotForwardCurveSrcPosition(qreal frame)
         return; // the curve monitor shows the playback
     }
     if (0 <= frame && frame < m_project->frameSource()->framesCount()) {
-        m_wCurveMonitor->slotLoadImage(m_project->frameSource()->previewFrame(qFloor(frame)));
+        m_previewLoader->request(PreviewLoader_sV::CurveMonitor, qFloor(frame));
     }
 }
 void MainWindow::slotUpdateRenderPreview()

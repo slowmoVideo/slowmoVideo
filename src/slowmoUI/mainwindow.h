@@ -20,7 +20,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include "../libgui/combinedShortcuts.h"
 
 namespace Ui {
-    class MainWindow;
+    class PreviewLoader_sV;
+class MainWindow;
 }
 
 #include <QMainWindow>
@@ -95,6 +96,10 @@ private:
     QAction *m_aToolSelect;
     QAction *m_aToolMove;
     QActionGroup *m_toolGroup;
+
+    /// Loads the monitor frames off the UI thread (spec 007, H2); one per project, deleted before it
+    PreviewLoader_sV *m_previewLoader = nullptr;
+    void createPreviewLoader();
 
     /// Timeline preview (spec 003 B14)
     Playback *m_playback;

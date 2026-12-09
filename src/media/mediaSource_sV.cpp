@@ -34,19 +34,20 @@ struct MediaSource_sV::Private
     bool hasFrame = false;
 };
 
-MediaSource_sV::MediaSource_sV(const QString &filename, std::shared_ptr<const FrameIndex_sV> index) noexcept(false) :
+MediaSource_sV::MediaSource_sV(const QString &filename, std::shared_ptr<const FrameIndex_sV> index,
+                               bool lowLatency) noexcept(false) :
     d(new Private),
     m_index(std::move(index)),
     m_filename(filename)
 {
-    d->format = openInput(filename, &d->streamIndex);
+    d->format = openInput(filename, &d->streamIndex, !lowLatency);
     d->stream = d->format->streams[d->streamIndex];
     for (unsigned i = 0; i < d->format->nb_streams; i++) {
         if (int(i) != d->streamIndex) {
             d->format->streams[i]->discard = AVDISCARD_ALL;
         }
     }
-    d->decoder = openDecoder(filename, d->stream);
+    d->decoder = openDecoder(filename, d->stream, !lowLatency);
     d->packet.reset(av_packet_alloc());
     d->frame.reset(av_frame_alloc());
     m_rotation = sVav::rotation(d->stream);

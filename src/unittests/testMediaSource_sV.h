@@ -21,6 +21,7 @@ private slots:
     void slotTestTenBit();
     void slotTestBrokenFiles();
     void slotTestProxy();
+    void slotTestProxyRandomAccess();
 
 private:
     QTemporaryDir m_dir;

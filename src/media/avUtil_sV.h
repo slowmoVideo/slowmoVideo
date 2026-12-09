@@ -43,9 +43,14 @@ using SwsPtr = std::unique_ptr<SwsContext, SwsFreer>;
 QString errorText(int avError);
 
 /// Opens the file and finds the best video stream. Throws MediaError_sV.
-FormatPtr openInput(const QString &filename, int *streamIndex);
+/**
+  \param probe Read the first packets to find the stream parameters (avformat_find_stream_info).
+         Only files whose header describes the stream completely, such as the proxies, can skip it.
+  */
+FormatPtr openInput(const QString &filename, int *streamIndex, bool probe = true);
 /// Opens a decoder for the stream (multi-threaded). Throws MediaError_sV.
-CodecPtr openDecoder(const QString &filename, const AVStream *stream);
+/// \param frameThreads Frame threading: faster in sequence, but a seek decodes one frame per thread
+CodecPtr openDecoder(const QString &filename, const AVStream *stream, bool frameThreads = true);
 
 /// Rotation (0, 90, 180, 270, clockwise) of the stream's display matrix
 int rotation(const AVStream *stream);

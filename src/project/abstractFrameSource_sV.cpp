@@ -17,6 +17,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <opencv2/imgproc.hpp>
 
+#include <QDir>
 #include <QPainter>
 #include <QTimer>
 
@@ -25,6 +26,7 @@ AbstractFrameSource_sV::AbstractFrameSource_sV(const Project_sV *project) :
     m_proxyBuilder(nullptr),
     m_progressTimer(nullptr)
 {
+    m_previewCache.setMaxCost(previewCacheSize());
 }
 
 AbstractFrameSource_sV::~AbstractFrameSource_sV()
@@ -52,7 +54,7 @@ QSize AbstractFrameSource_sV::smallSize() const
 
 QString AbstractFrameSource_sV::proxyDir() const
 {
-    return CacheLocation_sV::sourceDir(fingerprint(), "proxy").absolutePath();
+    return CacheLocation_sV::sourceDir(fingerprint(), Proxy_sV::dirName()).absolutePath();
 }
 
 QString AbstractFrameSource_sV::cacheKeyPrefix() const
@@ -97,18 +99,35 @@ cv::Mat AbstractFrameSource_sV::frameMat(const uint frame, const FrameSize size)
     return *image;
 }
 
+bool AbstractFrameSource_sV::previewAvailable(const uint frame)
+{
+    QMutexLocker lock(&m_previewMutex);
+    if (fingerprint().isEmpty()) {
+        return false;
+    }
+    if (!m_proxyReader) {
+        m_proxyReader.reset(new ProxyReader_sV(proxyDir()));
+    }
+    return m_proxyReader->available(frame);
+}
+
 QImage AbstractFrameSource_sV::previewFrame(const uint frame)
 {
     QMutexLocker lock(&m_previewMutex);
     if (fingerprint().isEmpty()) {
         return QImage();
     }
+    if (const QImage *cached = m_previewCache.object(frame)) {
+        return *cached;
+    }
     if (!m_proxyReader) {
         m_proxyReader.reset(new ProxyReader_sV(proxyDir()));
     }
     if (m_proxyReader->available(frame)) {
         try {
-            return m_proxyReader->image(frame);
+            const QImage image = m_proxyReader->image(frame);
+            m_previewCache.insert(frame, new QImage(image));
+            return image;
         } catch (Error_sV &err) {
             qWarning() << "Preview of frame" << frame << ":" << err.message();
         }
@@ -134,6 +153,13 @@ void AbstractFrameSource_sV::initialize()
         return;
     }
     m_proxyError.clear();
+    // Proxies of older formats are not used any more (spec 007, H2)
+    for (const QString &old : Proxy_sV::oldDirNames()) {
+        QDir oldDir = CacheLocation_sV::sourceDir(fingerprint(), old);
+        if (oldDir.exists()) {
+            oldDir.removeRecursively();
+        }
+    }
     connect(m_proxyBuilder, &QThread::finished, this, &AbstractFrameSource_sV::slotProxyFinished);
     m_progressTimer = new QTimer(this);
     connect(m_progressTimer, &QTimer::timeout, this, &AbstractFrameSource_sV::slotProxyProgress);

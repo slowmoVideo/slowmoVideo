@@ -30,8 +30,14 @@ struct AVFrame;
 class MediaSource_sV
 {
 public:
-    /// Throws MediaError_sV if the file cannot be opened.
-    MediaSource_sV(const QString &filename, std::shared_ptr<const FrameIndex_sV> index) noexcept(false);
+    /**
+      Throws MediaError_sV if the file cannot be opened.
+      \param lowLatency For random access in the proxies: no frame threading, so that a frame is
+             returned after decoding it, not after one frame per thread; and no probing of the
+             stream parameters, which the proxy's header describes (saves 15 ms per file)
+      */
+    MediaSource_sV(const QString &filename, std::shared_ptr<const FrameIndex_sV> index,
+                   bool lowLatency = false) noexcept(false);
     ~MediaSource_sV();
     MediaSource_sV(const MediaSource_sV &) = delete;
     MediaSource_sV &operator=(const MediaSource_sV &) = delete;

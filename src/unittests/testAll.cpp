@@ -14,6 +14,7 @@
 #include "testRender_sV.h"
 #include "testBitDepth_sV.h"
 #include "testMediaSource_sV.h"
+#include "testPreviewLoader_sV.h"
 
 #include <QtTest/QtTest>
 #include <QCoreApplication>
@@ -74,6 +75,9 @@ int main(int argc, char *argv[])
 
     TestMediaSource_sV media;
     status |= QTest::qExec(&media);
+
+    TestPreviewLoader_sV previewLoader;
+    status |= QTest::qExec(&previewLoader);
 
     return status;
 }

@@ -15,6 +15,7 @@ add_executable(UnitTests
   testRender_sV.cpp
   testBitDepth_sV.cpp
   testMediaSource_sV.cpp
+  testPreviewLoader_sV.cpp
   testAll.cpp
 )
 target_link_libraries(UnitTests PRIVATE sVproj sVmedia sVflowtools Qt6::Test Qt6::Concurrent)

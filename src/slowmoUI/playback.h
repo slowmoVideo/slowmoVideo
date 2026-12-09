@@ -11,11 +11,13 @@ the Free Software Foundation, either version 3 of the License, or
 #define PLAYBACK_H
 
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QFuture>
 #include <QtCore/QList>
 #include <QtCore/QObject>
 #include <QtCore/QTimer>
 #include <QtGui/QImage>
 
+class PreviewLoader_sV;
 class Project_sV;
 class SmoothPreviewWorker;
 
@@ -23,10 +25,11 @@ class SmoothPreviewWorker;
   \brief Plays the curve in real time at the render frame rate (spec 003 B14)
 
   The source position of each output frame is taken from Project_sV::sourceFrameAt(), as when
-  rendering. Frames are the nearest preview proxy frames or, with smooth preview, interpolated
-  proxy frames computed a few frames ahead in a background thread. A frame that is late is
-  skipped, so playback keeps real time; a smooth frame that is not ready yet is replaced by the
-  nearest proxy frame.
+  rendering. Frames are the nearest preview proxy frames, requested from the PreviewLoader_sV
+  (which reads a few frames ahead), or, with smooth preview, interpolated proxy frames computed a
+  few frames ahead in a background thread. Nothing is decoded on the UI thread (spec 007, H2).
+  A frame that is late is skipped, so playback keeps real time; a smooth frame that is not
+  ready yet is replaced by the nearest proxy frame.
   */
 class Playback : public QObject
 {
@@ -35,8 +38,12 @@ public:
     explicit Playback(QObject *parent = nullptr);
     ~Playback() override;
 
-    /// Stops playback; the project must stay valid until the next call
-    void setProject(Project_sV *project);
+    /**
+      Stops playback; the project must stay valid until the next call. Nearest frames are
+      requested from \c loader on the PreviewLoader_sV::CurveMonitor channel; frameReady()
+      gives the interpolated ones.
+      */
+    void setProject(Project_sV *project, PreviewLoader_sV *loader);
     bool isPlaying() const { return m_playing; }
     bool smooth() const { return m_smooth; }
 
@@ -51,6 +58,7 @@ public slots:
 signals:
     /// Output time of the frame shown
     void positionChanged(qreal outTime);
+    /// An interpolated frame (smooth preview); nearest frames come from the loader
     void frameReady(const QImage &image);
     void playingChanged(bool playing);
     /// For the status bar; empty clears it
@@ -61,6 +69,9 @@ private slots:
 
 private:
     Project_sV *m_project = nullptr;
+    PreviewLoader_sV *m_loader = nullptr;
+    int m_seekId = 0;            ///< Interpolated seek frames of older seeks are dropped
+    QFuture<QImage> m_seekFuture; ///< Interpolated seek frame being computed
     bool m_playing = false;
     bool m_smooth = false;
 
@@ -82,6 +93,8 @@ private:
     void startWorker();
     void stopWorker();
     qreal snapped(qreal outTime) const;
+    /// Requests the nearest proxy frame of the source position from the loader
+    void requestNearest(float position);
 };
 
 #endif // PLAYBACK_H

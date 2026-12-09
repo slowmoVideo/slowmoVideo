@@ -14,6 +14,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "../lib/defs_sV.hpp"
 
 #include <QImage>
+#include <QCache>
 #include <QMutex>
 #include <QObject>
 #include <QSize>
@@ -87,9 +88,13 @@ public:
     QImage frameAt(const uint frame, const FrameSize frameSize = FrameSize_Orig) noexcept(false);
     /**
       Small frame for display (monitors), from the proxy video. A placeholder if the proxy
-      of this frame is not ready yet.
+      of this frame is not ready yet. Thread-safe; the last previewCacheSize() frames are kept
+      in memory. Decodes, so the UI thread uses a PreviewLoader_sV instead (spec 007, H2).
       */
     virtual QImage previewFrame(const uint frame);
+    /// True if the proxy of this frame is ready, so previewFrame() returns the frame
+    virtual bool previewAvailable(const uint frame);
+    static int previewCacheSize() { return 64; }
 
 signals:
     /**
@@ -133,6 +138,7 @@ private:
     QMutex m_frameMutex;
     QMutex m_previewMutex;
     std::unique_ptr<ProxyReader_sV> m_proxyReader;
+    QCache<uint, QImage> m_previewCache;
     ProxyBuilder_sV *m_proxyBuilder;
     QTimer *m_progressTimer;
     QString m_proxyError;

@@ -5,7 +5,9 @@
 #include "../media/mediaError_sV.h"
 #include "../media/proxy_sV.h"
 
+#include <QElapsedTimer>
 #include <QProcess>
+#include <QRandomGenerator>
 #include <functional>
 
 namespace {
@@ -307,4 +309,61 @@ void TestMediaSource_sV::slotTestProxy()
     // Proxy size for large sources
     QVERIFY(Proxy_sV::sizeFor(QSize(1920, 1080)) == QSize(480, 270));
     QVERIFY(Proxy_sV::sizeFor(QSize(1080, 1920)) == QSize(480, 854));
+}
+
+void TestMediaSource_sV::slotTestProxyRandomAccess()
+{
+    // Spec 007, H2: any frame of a complete proxy in at most 10 ms (median) / 20 ms (95th percentile),
+    // across segments, without opening a segment again while it is among the last four
+    const QString clip = m_dir.filePath("long.mp4");
+    const int frames = 3 * Proxy_sV::segmentLength() + 40; // 4 segments
+    QVERIFY(ffmpeg({"-f", "lavfi", "-i", "testsrc2=size=960x540:rate=25", "-frames:v", QString::number(frames),
+                    "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", clip}));
+    const QString dir = m_dir.filePath("proxy-random");
+    auto index = std::make_shared<FrameIndex_sV>(FrameIndex_sV::scan(clip));
+    {
+        ProxyBuilder_sV builder(dir, clip, index);
+        builder.start();
+        QVERIFY(builder.wait(120000));
+        QVERIFY2(builder.error().isEmpty(), qPrintable(builder.error()));
+    }
+    QVERIFY(Proxy_sV::complete(dir));
+
+    // The index is saved with each segment and matches a scan
+    FrameIndex_sV saved;
+    QVERIFY(saved.load(Proxy_sV::indexPath(dir, 1)));
+    // All-intra: every frame is a keyframe
+    const FrameIndex_sV segment = FrameIndex_sV::scan(Proxy_sV::segmentPath(dir, 1));
+    QVERIFY(saved.pts == segment.pts);
+    QCOMPARE(segment.size(), int64_t(Proxy_sV::segmentLength()));
+    for (uint8_t key : segment.keyframe) {
+        QCOMPARE(int(key), 1);
+    }
+
+    ProxyReader_sV reader(dir);
+    QRandomGenerator random(7);
+    std::vector<double> ms;
+    QElapsedTimer timer;
+    QImage previous;
+    for (int i = 0; i < 200; i++) {
+        const int frame = random.bounded(frames);
+        timer.start();
+        QVERIFY(reader.available(frame));
+        const QImage image = reader.image(frame);
+        ms.push_back(timer.nsecsElapsed() / 1e6);
+        QVERIFY(image.size() == QSize(480, 270));
+    }
+    QCOMPARE(reader.opens(), 4); // each segment once
+    std::sort(ms.begin(), ms.end());
+    const double median = ms[ms.size() / 2];
+    const double p95 = ms[ms.size() * 95 / 100];
+    qInfo().noquote() << QString("Proxy random access: median %1 ms, 95th percentile %2 ms, max %3 ms")
+                         .arg(median, 0, 'f', 2).arg(p95, 0, 'f', 2).arg(ms.back(), 0, 'f', 2);
+    QVERIFY2(median <= 10, qPrintable(QString("median %1 ms").arg(median)));
+    QVERIFY2(p95 <= 20, qPrintable(QString("95th percentile %1 ms").arg(p95)));
+
+    // The same frame as decoding the segment in order
+    MediaSource_sV inOrder(Proxy_sV::segmentPath(dir, 2),
+                           std::make_shared<FrameIndex_sV>(FrameIndex_sV::scan(Proxy_sV::segmentPath(dir, 2))));
+    QVERIFY(reader.image(2 * Proxy_sV::segmentLength() + 100) == inOrder.image(100));
 }

@@ -49,7 +49,7 @@ AVPixelFormat swsFormat(int format)
     }
 }
 
-FormatPtr openInput(const QString &filename, int *streamIndex)
+FormatPtr openInput(const QString &filename, int *streamIndex, bool probe)
 {
     quietLog();
     AVFormatContext *raw = nullptr;
@@ -58,7 +58,7 @@ FormatPtr openInput(const QString &filename, int *streamIndex)
         throw MediaError_sV::fromAv(QObject::tr("Opening the video"), filename, err);
     }
     FormatPtr format(raw);
-    err = avformat_find_stream_info(format.get(), nullptr);
+    err = probe ? avformat_find_stream_info(format.get(), nullptr) : 0;
     if (err < 0) {
         throw MediaError_sV::fromAv(QObject::tr("Reading the stream information"), filename, err);
     }
@@ -73,7 +73,7 @@ FormatPtr openInput(const QString &filename, int *streamIndex)
     return format;
 }
 
-CodecPtr openDecoder(const QString &filename, const AVStream *stream)
+CodecPtr openDecoder(const QString &filename, const AVStream *stream, bool frameThreads)
 {
     const AVCodec *codec = avcodec_find_decoder(stream->codecpar->codec_id);
     if (codec == nullptr) {
@@ -87,7 +87,7 @@ CodecPtr openDecoder(const QString &filename, const AVStream *stream)
     }
     context->pkt_timebase = stream->time_base;
     context->thread_count = 0; // automatic
-    context->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+    context->thread_type = frameThreads ? FF_THREAD_FRAME | FF_THREAD_SLICE : FF_THREAD_SLICE;
     err = avcodec_open2(context.get(), codec, nullptr);
     if (err < 0) {
         throw MediaError_sV::fromAv(QObject::tr("Opening the decoder"), filename, err);

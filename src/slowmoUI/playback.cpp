@@ -13,6 +13,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/projectPreferences_sV.h"
 #include "project/abstractFrameSource_sV.h"
 #include "project/previewInterpolator_sV.h"
+#include "project/previewLoader_sV.h"
 #include "lib/defs_sV.hpp"
 
 #include <QtCore/QDebug>
@@ -20,6 +21,8 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QtCore/QMutex>
 #include <QtCore/QThread>
 #include <QtCore/QWaitCondition>
+#include <QtConcurrent/QtConcurrentRun>
+#include <QtCore/QFutureWatcher>
 
 /// Computes smooth preview frames a few frames ahead of the frame shown
 class SmoothPreviewWorker : public QThread
@@ -106,12 +109,24 @@ Playback::Playback(QObject *parent) :
 Playback::~Playback()
 {
     stopWorker();
+    m_seekFuture.waitForFinished();
 }
 
-void Playback::setProject(Project_sV *project)
+void Playback::setProject(Project_sV *project, PreviewLoader_sV *loader)
 {
     stop();
+    m_seekId++;
+    m_seekFuture.waitForFinished(); // it uses the frame source of the old project
     m_project = project;
+    m_loader = loader;
+}
+
+void Playback::requestNearest(float position)
+{
+    if (m_loader != nullptr) {
+        m_loader->request(PreviewLoader_sV::CurveMonitor,
+                          PreviewInterpolator_sV::nearestIndex(m_project->frameSource(), position));
+    }
 }
 
 qreal Playback::snapped(qreal outTime) const
@@ -173,22 +188,36 @@ void Playback::seek(qreal outTime)
     }
     const qreal t = snapped(qBound(m_project->nodes()->startTime(), outTime, m_project->nodes()->endTime()));
     const float position = m_project->sourceFrameAt(t);
-    QImage image;
-    if (m_smooth) {
-        try {
-            image = PreviewInterpolator_sV(m_project->frameSource()).frameAt(position);
-        } catch (Error_sV &err) {
-            qWarning() << "Smooth preview:" << err.message();
-        }
-    }
-    if (image.isNull()) {
-        image = PreviewInterpolator_sV::nearestFrame(m_project->frameSource(), position);
-    }
     qDebug().noquote() << QString("Playback: output time %1 s, source position %2 (frame %3)")
                           .arg(t, 0, 'f', 4).arg(position, 0, 'f', 3)
                           .arg(PreviewInterpolator_sV::nearestIndex(m_project->frameSource(), position));
     emit positionChanged(t);
-    emit frameReady(image);
+    // The nearest frame first; with smooth preview, the interpolated one replaces it when it is ready
+    requestNearest(position);
+    const int id = ++m_seekId;
+    if (m_smooth) {
+        AbstractFrameSource_sV *source = m_project->frameSource();
+        auto *watcher = new QFutureWatcher<QImage>(this);
+        connect(watcher, &QFutureWatcher<QImage>::finished, this, [this, watcher, id]() {
+            const QImage image = watcher->result();
+            watcher->deleteLater();
+            if (id == m_seekId && !m_playing && !image.isNull()) {
+                if (m_loader != nullptr) {
+                    m_loader->cancel(PreviewLoader_sV::CurveMonitor);
+                }
+                emit frameReady(image);
+            }
+        });
+        m_seekFuture = QtConcurrent::run([source, position]() {
+            try {
+                return PreviewInterpolator_sV(source).frameAt(position);
+            } catch (Error_sV &err) {
+                qWarning() << "Smooth preview:" << err.message();
+                return QImage();
+            }
+        });
+        watcher->setFuture(m_seekFuture);
+    }
 }
 
 void Playback::setSmooth(bool smooth)
@@ -253,24 +282,29 @@ void Playback::show(int index)
     QImage image;
     if (m_worker != nullptr) {
         image = m_worker->take(index);
-        if (image.isNull() && m_shown == 0) {
-            // The worker starts with the next frame; the first one is computed here
-            try {
-                image = PreviewInterpolator_sV(m_project->frameSource()).frameAt(m_positions.at(index));
-            } catch (Error_sV &err) {
-                qWarning() << "Smooth preview:" << err.message();
-            }
-        }
-        if (image.isNull()) {
+        // The worker starts with the next frame, so the first one is never interpolated
+        if (image.isNull() && m_shown > 0) {
             m_rough++;
         }
     }
-    if (image.isNull()) {
-        image = PreviewInterpolator_sV::nearestFrame(m_project->frameSource(), m_positions.at(index));
-    }
     m_shown++;
     emit positionChanged(m_times.at(index));
-    emit frameReady(image);
+    if (!image.isNull()) {
+        if (m_loader != nullptr) {
+            m_loader->cancel(PreviewLoader_sV::CurveMonitor);
+        }
+        emit frameReady(image);
+    } else {
+        requestNearest(m_positions.at(index));
+    }
+    if (m_loader != nullptr && m_worker == nullptr) {
+        // Read ahead, so that the next frames are in memory when they are due
+        QList<int> ahead;
+        for (int i = index + 1; i < m_positions.size() && i <= index + 4; i++) {
+            ahead << PreviewInterpolator_sV::nearestIndex(m_project->frameSource(), m_positions.at(i));
+        }
+        m_loader->prefetch(ahead);
+    }
 }
 
 void Playback::finish(bool atEnd)

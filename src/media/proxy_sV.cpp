@@ -19,6 +19,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QFile>
 #include <QFileInfo>
 #include <QObject>
+#include <algorithm>
 #include <opencv2/imgproc.hpp>
 
 using namespace sVav;
@@ -28,6 +29,17 @@ const int SegmentLength = 256;
 const int ProxyWidth = 480;
 /// Time base of the proxy: frame n has the timestamp n (the proxy is addressed by index)
 const AVRational ProxyTimeBase = {1, 25};
+}
+
+QString Proxy_sV::dirName()
+{
+    // proxy2: all-intra (spec 007, H2); proxy: GOP 15 (spec 004)
+    return "proxy2";
+}
+
+QStringList Proxy_sV::oldDirNames()
+{
+    return {"proxy"};
 }
 
 int Proxy_sV::segmentLength() { return SegmentLength; }
@@ -46,6 +58,11 @@ QSize Proxy_sV::sizeFor(const QSize &source)
 QString Proxy_sV::segmentPath(const QString &dir, int64_t segment)
 {
     return QDir(dir).absoluteFilePath(QString("seg-%1.mkv").arg(segment, 5, 10, QChar('0')));
+}
+
+QString Proxy_sV::indexPath(const QString &dir, int64_t segment)
+{
+    return QDir(dir).absoluteFilePath(QString("seg-%1.idx").arg(segment, 5, 10, QChar('0')));
 }
 
 bool Proxy_sV::segmentReady(const QString &dir, int64_t segment)
@@ -158,7 +175,7 @@ void ProxyWriter_sV::openSegment()
     c->height = d->size.height();
     c->time_base = ProxyTimeBase;
     c->framerate = av_inv_q(ProxyTimeBase);
-    c->gop_size = 15;
+    c->gop_size = 1; // all-intra: any frame decodes on its own (spec 007, H2)
     c->thread_count = 0;
     const bool x264 = d->codec->id == AV_CODEC_ID_H264;
     c->pix_fmt = x264 ? AV_PIX_FMT_YUV420P : AV_PIX_FMT_YUVJ420P;
@@ -218,6 +235,10 @@ void ProxyWriter_sV::closeSegment()
     d->output.reset();
     d->encoder.reset();
     const QString path = Proxy_sV::segmentPath(d->dir, d->segment);
+    // The index first: a segment is ready when its file exists
+    if (!FrameIndex_sV::scan(d->tempPath).save(Proxy_sV::indexPath(d->dir, d->segment))) {
+        qWarning() << "Could not save the index of" << path;
+    }
     QFile::remove(path);
     if (!QFile::rename(d->tempPath, path)) {
         throw MediaError_sV(QObject::tr("Could not rename %1 to %2.").arg(d->tempPath, path));
@@ -385,20 +406,47 @@ ProxyReader_sV::ProxyReader_sV(const QString &dir) :
 
 ProxyReader_sV::~ProxyReader_sV() = default;
 
-bool ProxyReader_sV::available(int64_t frame) const
+bool ProxyReader_sV::available(int64_t frame)
 {
-    return frame >= 0 && Proxy_sV::segmentReady(m_dir, frame / SegmentLength);
+    if (frame < 0) {
+        return false;
+    }
+    const size_t segment = size_t(frame / SegmentLength);
+    if (segment < m_ready.size() && m_ready[segment]) {
+        return true;
+    }
+    if (!Proxy_sV::segmentReady(m_dir, int64_t(segment))) {
+        return false;
+    }
+    if (segment >= m_ready.size()) {
+        m_ready.resize(segment + 1, false);
+    }
+    m_ready[segment] = true;
+    return true;
 }
 
 QImage ProxyReader_sV::image(int64_t frame) noexcept(false)
 {
     const int64_t segment = frame / SegmentLength;
-    if (segment != m_segment || !m_source) {
-        m_source.reset();
+    auto it = std::find_if(m_open.begin(), m_open.end(), [segment](const Open &o) { return o.segment == segment; });
+    if (it == m_open.end()) {
         const QString path = Proxy_sV::segmentPath(m_dir, segment);
-        auto index = std::make_shared<FrameIndex_sV>(FrameIndex_sV::scan(path));
-        m_source.reset(new MediaSource_sV(path, index));
-        m_segment = segment;
+        std::shared_ptr<const FrameIndex_sV> &index = m_indexes[segment];
+        if (!index) {
+            auto loaded = std::make_shared<FrameIndex_sV>();
+            if (!loaded->load(Proxy_sV::indexPath(m_dir, segment))) {
+                *loaded = FrameIndex_sV::scan(path);
+            }
+            index = loaded;
+        }
+        if (int(m_open.size()) >= openSegments()) {
+            m_open.pop_back();
+        }
+        m_open.push_front(Open{segment, std::make_unique<MediaSource_sV>(path, index, true)});
+        m_opens++;
+    } else if (it != m_open.begin()) {
+        m_open.splice(m_open.begin(), m_open, it);
     }
-    return m_source->image(qMin(frame % SegmentLength, m_source->frameCount() - 1));
+    MediaSource_sV *source = m_open.front().source.get();
+    return source->image(qMin(frame % SegmentLength, source->frameCount() - 1));
 }
