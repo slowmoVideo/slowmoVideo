@@ -1,0 +1,19 @@
+#!/bin/sh
+#
+# AppRun of the slowmoVideo AppImage. Everything is one program (#181):
+#
+#   slowmoVideo.AppImage [project.sVproj]       starts the GUI
+#   slowmoVideo.AppImage render <project>       renders without the GUI
+#   slowmoVideo.AppImage flowedit [file]        opens the flow editor
+#   slowmoVideo.AppImage --help
+
+HERE=$(dirname "$(readlink -f "$0")")
+APPDIR=${APPDIR:-$HERE}
+export APPDIR
+
+# Environment from the linuxdeploy plugins (e.g. Qt)
+for hook in "$APPDIR"/apprun-hooks/*.sh; do
+    [ -f "$hook" ] && . "$hook"
+done
+
+exec "$APPDIR/usr/bin/slowmoVideo" "$@"

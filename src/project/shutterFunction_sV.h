@@ -13,13 +13,13 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QtCore/QString>
 #include <QtCore/QPointF>
-#include <QtScript/QScriptValue>
-class QScriptEngine;
+#include <QtQml/QJSValue>
+class QJSEngine;
 
 /**
   \brief Defines the shutter length over a node segment.
 
-  The function is written in QtScript which is basically ECMAScript (known from JavaScript).
+  The function is written in JavaScript (ECMAScript) and evaluated with QJSEngine.
   Examples:
 
   \code
@@ -45,7 +45,7 @@ class ShutterFunction_sV
 public:
     /// Creates a default shutter function (evaluates to 0)
     ShutterFunction_sV();
-    /// Creates a shutter function from the given QtScript code
+    /// Creates a shutter function from the given JavaScript code
     ShutterFunction_sV(const QString& function);
     /// Copy constructor
     ShutterFunction_sV(const ShutterFunction_sV& other);
@@ -68,6 +68,8 @@ public:
     QString id() const;
     /// Code used by this function
     QString function() const;
+    /// True for the trail preset (spec 003, B13): older moments of the exposure fade out
+    bool fadesOut() const { return m_fadesOut; }
     /**
       Evaluates the function with the given parameters. The returned value is
       the desired shutter duration in seconds.
@@ -75,17 +77,18 @@ public:
       \param t Output time
       \param fps Output frames per second
       \param y Source frame at position x
-      \param dy y change to the next frame
-      \return Shutter duration in seconds
+      \param dy Source time (seconds) to the next output frame
+      \return Shutter length; multiplied by \c fps it is the blur length in source frames
       */
     float evaluate(const float x, const float t, const float fps, const float y, const float dy);
 
 private:
     QString m_id;
     QString m_function;
+    bool m_fadesOut = false;
 
-    QScriptEngine *m_scriptEngine;
-    QScriptValue m_compiledFunction;
+    QJSEngine *m_scriptEngine;
+    QJSValue m_compiledFunction;
 
     void init();
     void operator =(const ShutterFunction_sV &other);

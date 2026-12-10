@@ -1,0 +1,61 @@
+name: AppImage
+
+# Builds the AppImage for version tags, and on demand from the Actions tab.
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0  # git describe needs the tags
+
+      - name: Build the packaging image
+        run: docker build -t slowmovideo-appimage packaging/appimage
+
+      - name: Build the AppImage
+        run: |
+          mkdir -p dist
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD:/src:ro" -v "$PWD/dist:/out" \
+            slowmovideo-appimage
+
+      - name: Smoke test
+        run: |
+          appimage=$(readlink -f dist/*.AppImage)
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          "$appimage" --version
+          "$appimage" render --help > /dev/null
+          (cd dist && "$appimage" --appimage-extract > /dev/null)
+          # One program (#181); FFmpeg is linked, not bundled as a program (usr/bin also has qt.conf)
+          programs=$(find dist/squashfs-root/usr/bin -type f -perm -u+x -printf '%f\n' | sort | tr '\n' ' ')
+          echo "Programs: $programs"
+          test "$programs" = "slowmoVideo "
+          ls dist/squashfs-root/usr/lib/libavcodec.so.* dist/squashfs-root/usr/lib/libswscale.so.*
+          # Every bundled program, library and plugin must find all its libraries on a minimal
+          # system that has only what linuxdeploy expects from the host (GL, X11, fontconfig,
+          # freetype). The runner itself has too much installed to notice a missing library.
+          missing=0
+          docker run --rm -v "$PWD/dist/squashfs-root:/app:ro" debian:13 bash -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+              libgl1 libegl1 libfontconfig1 libfreetype6 libx11-6 > /dev/null
+            missing=0
+            for f in /app/usr/bin/* /app/usr/lib/*.so* $(find /app/usr/plugins -name "*.so"); do
+              if LD_LIBRARY_PATH=/app/usr/lib ldd "$f" 2>&1 | grep "not found"; then
+                echo "Missing libraries: $f"; missing=1
+              fi
+            done
+            exit $missing' || missing=1
+          rm -rf dist/squashfs-root
+          exit $missing
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slowmoVideo-AppImage
+          path: dist/*.AppImage
+          if-no-files-found: error

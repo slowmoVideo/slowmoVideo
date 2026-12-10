@@ -13,6 +13,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "project/videoFrameSource_sV.h"
 #include "project/imagesFrameSource_sV.h"
+#include "project/projectPreferences_sV.h"
 
 
 #include <QtCore/QFile>
@@ -33,7 +34,7 @@ NewProjectDialog::NewProjectDialog(QWidget *parent) :
     ui->radioVideo->setChecked(true);
 
     ui->projectDir->setText(m_settings.value("directories/lastProjectDir", QDir::current().absolutePath()).toString());
-    m_videoInfo.streamsCount = 0;
+    m_videoOk = false;
 
     connect(ui->browseInputVideo, SIGNAL(clicked()), this, SLOT(slotSelectVideoFile()));
     connect(ui->browseInputImages, SIGNAL(clicked()), this, SLOT(slotSelectImages()));
@@ -45,7 +46,7 @@ NewProjectDialog::NewProjectDialog(QWidget *parent) :
     connect(ui->bAbort, SIGNAL(clicked()), this, SLOT(reject()));
     connect(ui->bOk, SIGNAL(clicked()), this, SLOT(accept()));
 
-    connect(m_buttonGroup, SIGNAL(buttonClicked(int)), this, SLOT(slotUpdateFrameSourceType()));
+    connect(m_buttonGroup, SIGNAL(idClicked(int)), this, SLOT(slotUpdateFrameSourceType()));
 
     slotUpdateImagesInfo();
     slotUpdateVideoInfo();
@@ -61,7 +62,7 @@ NewProjectDialog::~NewProjectDialog()
 
 Project_sV* NewProjectDialog::buildProject() noexcept(false)
 {
-    Project_sV *project = new Project_sV(ui->projectDir->text());
+    Project_sV *project = new Project_sV();
     AbstractFrameSource_sV *frameSource = NULL;
     if (ui->radioVideo->isChecked()) {
         frameSource = new VideoFrameSource_sV(project, ui->inputVideo->text());
@@ -72,7 +73,28 @@ Project_sV* NewProjectDialog::buildProject() noexcept(false)
     }
     project->loadFrameSource(frameSource);
 
-    m_settings.setValue("directories/lastProjectDir", ui->projectDir->text());
+    // Render and canvas frame rate default to the source frame rate (instead of 24 fps).
+    // High-frame-rate footage (e.g. 200 fps) is meant for slow motion, so it defaults to 30 fps.
+    const Fps_sV *sourceFps = frameSource->fps();
+    if (sourceFps != nullptr && sourceFps->fps() > 0) {
+        const Fps_sV outputFps = sourceFps->fps() > 60 ? Fps_sV(30, 1) : *sourceFps;
+        project->preferences()->renderFPS() = outputFps;
+        project->preferences()->canvas_xAxisFPS() = outputFps;
+    }
+
+    // Default outputs are named after the project, next to the project file, so that
+    // renders of different projects do not overwrite each other (F24, #189)
+    const QString base = QDir(ui->projectDir->text()).absoluteFilePath(ui->projectFilename->text());
+    QString videoOutput = base + ".mp4";
+    if (ui->radioVideo->isChecked()
+            && QFileInfo(videoOutput).absoluteFilePath().compare(QFileInfo(ui->inputVideo->text()).absoluteFilePath(),
+                                                                 Qt::CaseInsensitive) == 0) {
+        // Never overwrite the input video (project named like the video, in its folder)
+        videoOutput = base + "-slowmo.mp4";
+    }
+    project->preferences()->videoFilename() = videoOutput;
+    project->preferences()->imagesOutputDir() = base + "-frames";
+
     m_settings.setValue("directories/lastProjectDir", ui->projectDir->text());
 
     return project;
@@ -97,20 +119,6 @@ void NewProjectDialog::slotSelectVideoFile()
         ui->txtVideoInfo->clear();
 
         slotUpdateVideoInfo();
-
-        if (m_videoInfo.streamsCount <= 0) {
-            // No video stream found. Check if the path contains a non-ASCII character and warn if this is the case.
-            unsigned char ascii;
-            for (int i = 0; i < ui->inputVideo->text().length(); i++) {
-                ascii = ui->inputVideo->text().at(i).toLatin1();
-                if (ascii == 0 || ascii > 0x7f) {
-                    ui->txtVideoInfo->appendPlainText(
-                                tr("Character %1 is not an ASCII character. This file path will likely not work with ffmpeg.")
-                                .arg(ui->inputVideo->text().at(i)));
-                    break;
-                }
-            }
-        }
     }
 }
 
@@ -155,16 +163,25 @@ void NewProjectDialog::slotSelectProjectDir()
 
 void NewProjectDialog::slotUpdateVideoInfo()
 {
-    QFile file(ui->inputVideo->text());
-    if (file.exists()) {
-        m_videoInfo = getInfo(ui->inputVideo->text().toStdString().c_str());
-        QString text = trUtf8("Number of video streams: %1\nFrames: %2\nSize: %3×%4\n")
-                .arg(m_videoInfo.streamsCount).arg(m_videoInfo.framesCount)
-                .arg(m_videoInfo.width).arg(m_videoInfo.height);
-        text.append(tr("Frame rate: %1/%2").arg(m_videoInfo.frameRateNum).arg(m_videoInfo.frameRateDen));
-        ui->txtVideoInfo->setPlainText(text);
+    m_videoOk = false;
+    if (QFileInfo(ui->inputVideo->text()).isFile()) {
+        try {
+            m_videoInfo = MediaInfo_sV::probe(ui->inputVideo->text());
+            m_videoOk = true;
+            QString text = tr("Codec: %1, %2 (%3 bit)\nFrames: about %4\nSize: %5×%6\n")
+                    .arg(m_videoInfo.codec, m_videoInfo.pixelFormat).arg(m_videoInfo.bitDepth)
+                    .arg(m_videoInfo.frameCount)
+                    .arg(m_videoInfo.displayWidth()).arg(m_videoInfo.displayHeight());
+            text.append(tr("Frame rate: %1/%2 (%3 fps)").arg(m_videoInfo.rateNum).arg(m_videoInfo.rateDen)
+                        .arg(m_videoInfo.fps(), 0, 'f', 3));
+            if (m_videoInfo.fps() > 0) {
+                text.append(tr("\nDuration: about %1 s").arg(m_videoInfo.frameCount / m_videoInfo.fps(), 0, 'f', 1));
+            }
+            ui->txtVideoInfo->setPlainText(text);
+        } catch (Error_sV &err) {
+            ui->txtVideoInfo->setPlainText(err.message());
+        }
     } else {
-        m_videoInfo.streamsCount = 0;
         ui->txtVideoInfo->setPlainText(tr("No video stream detected."));
     }
     slotUpdateButtonStates();
@@ -199,12 +216,7 @@ void NewProjectDialog::slotUpdateButtonStates()
 
     if (ui->radioVideo->isChecked()) {
         // Validate the video file
-#if 0
-	// ubuntu can't handle mp4 correctly ?
-        if (m_videoInfo.streamsCount > 0 && m_videoInfo.framesCount > 0) {
-#else
-        if (m_videoInfo.streamsCount > 0) {
-#endif
+        if (m_videoOk) {
             ui->inputVideo->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colOk.name()));
             m_inputFile = ui->inputVideo->text();
         } else {

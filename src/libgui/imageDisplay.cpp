@@ -57,6 +57,12 @@ void ImageDisplay::loadImage(const QImage img)
         m_image = img;
     }
 }
+void ImageDisplay::clearImage()
+{
+    m_image = QImage();
+    clearOverlay();
+    update();
+}
 const QImage& ImageDisplay::image() const
 {
     return m_image;
@@ -178,8 +184,12 @@ void ImageDisplay::mouseReleaseEvent(QMouseEvent *e)
 void ImageDisplay::wheelEvent(QWheelEvent *e)
 {
     if (!m_aScaling->isChecked()) {
-        QPointF mouseOffset = convertCanvasToImage(e->pos());
-        if (e->delta() > 0) {
+        const QPoint wheelPos = e->position().toPoint();
+        QPointF mouseOffset = convertCanvasToImage(wheelPos);
+        // Qt 5's QWheelEvent::delta() used the dominant axis
+        const QPoint angle = e->angleDelta();
+        const int wheelDelta = qAbs(angle.y()) >= qAbs(angle.x()) ? angle.y() : angle.x();
+        if (wheelDelta > 0) {
             if (m_scale < 20) {
                 m_scale *= 1.4;
             }
@@ -188,15 +198,37 @@ void ImageDisplay::wheelEvent(QWheelEvent *e)
                 m_scale /= 1.4;
             }
         }
-        m_imageOffset = mouseOffset - (e->pos()-contentsRect().topLeft())/m_scale;
+        m_imageOffset = mouseOffset - (wheelPos-contentsRect().topLeft())/m_scale;
         repaint();
     }
 }
 
 
+void ImageDisplay::setMessage(const QString &message)
+{
+    if (message != m_message) {
+        m_message = message;
+        update();
+    }
+}
+
 void ImageDisplay::paintEvent(QPaintEvent *e)
 {
     QFrame::paintEvent(e);
+    if (!m_message.isEmpty()) {
+        QPainter p(this);
+        p.fillRect(contentsRect(), QColor(40, 40, 40));
+        QFont font = p.font();
+        if (font.pointSizeF() > 0) {
+            font.setPointSizeF(2 * font.pointSizeF());
+        } else {
+            font.setPixelSize(2 * font.pixelSize());
+        }
+        p.setFont(font);
+        p.setPen(QColor(220, 220, 220));
+        p.drawText(contentsRect().adjusted(8, 8, -8, -8), Qt::AlignCenter | Qt::TextWordWrap, m_message);
+        return;
+    }
     if (!m_image.isNull()) {
         QPainter p(this);
 

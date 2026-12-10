@@ -13,7 +13,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QtCore/QMap>
 #include <QtCore/QString>
-#include <QtCore/QRegExp>
+#include <QtCore/QRegularExpression>
 class NodeList_sV;
 class ShutterFunction_sV;
 
@@ -33,7 +33,7 @@ public:
     ~ShutterFunctionList_sV();
 
     /// For validating IDs (should be alphanumeric)
-    static QRegExp regexID;
+    static const QRegularExpression regexID;
 
     /// Number of functions in this list
     int size() const;
@@ -58,6 +58,11 @@ public:
       \return \c false if a function with the given \c id could not be found.
       */
     bool removeFunction(const QString id);
+    /**
+      The shutter function of a preset (spec 003, B13), added with the preset's key as ID if it is
+      not in the list yet. The code uses \c sourceFps. Returns nullptr for Off and Custom.
+      */
+    ShutterFunction_sV* presetFunction(int preset, double sourceFps);
 
 private:
     QList<ShutterFunction_sV*> m_functions;

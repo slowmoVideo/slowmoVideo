@@ -1,5 +1,8 @@
 #include "defs_sV.hpp"
 
+#include <QtCore/QObject>
+#include <QtCore/QRegularExpression>
+
 Error_sV::Error_sV(QString msg) :
     m_message(msg)
 {
@@ -63,7 +66,7 @@ QString toString(const CurveType &curveType)
     case CurveType_Linear:
         return QObject::tr("Linear");
     case CurveType_Bezier:
-        return QObject::trUtf8("Bézier");
+        return QObject::tr("Bézier");
     default:
         Q_ASSERT(false);
         return QObject::tr("Unknown curve type");
@@ -91,22 +94,54 @@ QString toString(const TagAxis axis)
 QString toString(const InterpolationType &interpolation)
 {
     switch (interpolation) {
-    case InterpolationType_Forward:
-        return QObject::tr("Forward interpolation (fast)");
-    case InterpolationType_ForwardNew:
-        return QObject::tr("Forward interpolation (accurate)");
-    case InterpolationType_Twoway:
-        return QObject::tr("Two-way interpolation (fast)");
-    case InterpolationType_TwowayNew:
-        return QObject::tr("Two-way interpolation (accurate)");
-    case InterpolationType_Bezier:
-        return QObject::trUtf8("Bézier interpolation");
-    case InterpolationType_None:
-        return QObject::trUtf8("Linear interpolation");
+    case InterpolationType_Fast:
+        return QObject::tr("Fast (optical flow)");
+    case InterpolationType_Blend:
+        return QObject::tr("Blend");
     case InterpolationType_Nearest:
-        return QObject::trUtf8("Nearest Frame interpolation");
+        return QObject::tr("Nearest frame");
+    }
+    return QObject::tr("Unknown interpolation");
+}
+
+QString interpolationName(InterpolationType interpolation)
+{
+    switch (interpolation) {
+    case InterpolationType_Fast:
+        return "fast";
+    case InterpolationType_Blend:
+        return "blend";
+    case InterpolationType_Nearest:
+        return "nearest";
+    }
+    return "fast";
+}
+
+InterpolationType interpolationFromName(const QString &name, bool *ok)
+{
+    if (ok != nullptr) {
+        *ok = true;
+    }
+    for (InterpolationType type : { InterpolationType_Fast, InterpolationType_Blend, InterpolationType_Nearest }) {
+        if (name == interpolationName(type)) {
+            return type;
+        }
+    }
+    if (ok != nullptr) {
+        *ok = false;
+    }
+    return InterpolationType_Fast;
+}
+
+InterpolationType interpolationFromLegacy(int type)
+{
+    switch (type) {
+    case 30:
+        return InterpolationType_Blend;
+    case 40:
+        return InterpolationType_Nearest;
     default:
-        return QObject::tr("Unknown interpolation");
+        return InterpolationType_Fast;
     }
 }
 
@@ -115,8 +150,6 @@ QString toString(const MotionblurType &type)
     switch (type) {
     case MotionblurType_Stacking:
         return QObject::tr("Stacking");
-    case MotionblurType_Convolving:
-        return QObject::tr("Convolution");
     case MotionblurType_Nearest:
         return QObject::tr("Nearest (no blurring)");
     default:
@@ -134,10 +167,11 @@ Fps_sV::Fps_sV(int num, int den) noexcept(false) :
 }
 Fps_sV::Fps_sV(QString fpsString) noexcept(false)
 {
-    QRegExp e("(\\d+)\\/(\\d+)");
-    if (e.exactMatch(fpsString)) {
-        num = e.cap(1).toInt();
-        den = e.cap(2).toInt();
+    static const QRegularExpression e(QRegularExpression::anchoredPattern("(\\d+)\\/(\\d+)"));
+    const QRegularExpressionMatch m = e.match(fpsString);
+    if (m.hasMatch()) {
+        num = m.captured(1).toInt();
+        den = m.captured(2).toInt();
         if (den <= 0) {
             throw Error_sV("FPS denominator must be >= 0.");
         }

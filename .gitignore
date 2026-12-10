@@ -17,3 +17,7 @@ material/*.blend2
 
 /*build*
 .idea
+
+# Local test footage (large, not distributed)
+sample-clips/
+third-party/

@@ -14,12 +14,14 @@ the Free Software Foundation, either version 3 of the License, or
 #include "canvas.h"
 #include "frameMonitor.h"
 #include "renderPreview.h"
+#include "playback.h"
 #include "dialogues/flowExaminer.h"
 #include "../project/project_sV.h"
 #include "../libgui/combinedShortcuts.h"
 
 namespace Ui {
-    class MainWindow;
+    class PreviewLoader_sV;
+class MainWindow;
 }
 
 #include <QMainWindow>
@@ -28,11 +30,15 @@ namespace Ui {
 #include <QtCore/QTime>
 #include <QtCore/QThread>
 #include <QSettings>
+#include <QUndoGroup>
 
 class Canvas;
 class ProgressDialog;
+class QProgressBar;
 class QShortcut;
 class QSignalMapper;
+class QActionGroup;
+class NodeDock;
 
 namespace Ui {
     class MainWindow;
@@ -81,9 +87,39 @@ private:
     QDockWidget *m_wCurveMonitorDock;
     RenderPreview* m_wRenderPreview;
     QDockWidget *m_wRenderPreviewDock;
-    QList<QAction*> m_widgetActions;
+    NodeDock *m_wNodeDock;
+    QDockWidget *m_wNodeDockDock;
 
-    ProgressDialog *m_progressDialog;
+    /// Undo history of the open project (one stack per project)
+    QUndoGroup m_undoGroup;
+    QAction *m_aSnapToFrames;
+    QAction *m_aToolSelect;
+    QAction *m_aToolMove;
+    QActionGroup *m_toolGroup;
+
+    /// File → Open Recent (spec 007, H6)
+    QMenu *m_recentMenu = nullptr;
+    void createRecentMenu();
+    void updateRecentMenu();
+    void addRecentProject(const QString &path);
+    void openRecentProject(const QString &path);
+
+    /// Loads the monitor frames off the UI thread (spec 007, H2); one per project, deleted before it
+    PreviewLoader_sV *m_previewLoader = nullptr;
+    void createPreviewLoader();
+    /// Monitors explain what to do when the project has no video
+    void updateMonitorHints();
+
+    /// Timeline preview (spec 003 B14)
+    Playback *m_playback;
+    QAction *m_aPlay;
+    QAction *m_aPlayFromStart;
+    QAction *m_aSmoothPreview;
+    void createPlayback();
+    void updatePlayAction(bool playing);
+
+    /// Progress of the preview (proxy) pass, in the status bar
+    QProgressBar *m_previewProgress;
     ProgressDialog *m_renderProgressDialog;
     FlowExaminer *m_flowExaminer;
 
@@ -94,14 +130,21 @@ private:
 
     void createDockWindows();
     void createActions();
+    void createEditMenu();
     
 	void loadProject(QString path);
     void loadProject(Project_sV *project);
+    /// Offers once per project to delete the cache folders of slowmoVideo ≤ 0.6 (spec 005)
+    void askAboutOldCache();
+    /// Tells once per project that the source has a variable frame rate (spec 004, R3)
+    void notifyVariableFrameRate();
     void resetDialogs();
     void updateWindowTitle();
 	bool okToContinue();
 	
 	private slots:
+    void slotProjectWarning(const QString &message);
+    void slotEditFlow(int frame);
     void slotShortcutUsed(int id);
     void slotShowRenderDialog();
     void slotShowPreferencesDialog();
@@ -113,7 +156,7 @@ private:
 
     void slotNewFrameSourceTask(const QString taskDescription, int taskSize);
     void slotFrameSourceTasksFinished();
-    void slotCloseFrameSourceProgress();
+    void slotFrameSourceProgress(int done);
 
     void slotRenderingAborted(QString message);
 

@@ -1,11 +1,16 @@
 #include "preferencesDialog.h"
+#include "../toolTips.h"
 #include "ui_preferencesDialog.h"
 
-#include "project/flowSourceV3D_sV.h"
 #include "lib/defs_sV.hpp"
-#include "lib/avconvInfo_sV.h"
-#include <QtCore/QProcess>
-#include <QFileDialog>
+#include "project/cache_sV.h"
+#include "project/cacheLocation_sV.h"
+#include "project/diskCache_sV.h"
+#include <QSpinBox>
+#include <QDoubleSpinBox>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QGroupBox>
 #include <sstream>
 
 PreferencesDialog::PreferencesDialog(QWidget *parent) :
@@ -13,44 +18,6 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
     ui(new Ui::PreferencesDialog)
 {
     ui->setupUi(this);
-    ui->buildFlow->setText(m_settings.value("binaries/v3dFlowBuilder", "").toString());
-    ui->ffmpeg->setText(m_settings.value("binaries/ffmpeg", "ffmpeg").toString());
-    ui->buildFlow->setPlaceholderText(QApplication::translate("PreferencesDialog", "flowBuilder binary location", 0));
-
-// TODO: qcombox box instead ?
-    m_flowMethodGroup.addButton(ui->methodOCV,-1);
-    m_flowMethodGroup.addButton(ui->methodV3D,-1);
-    m_flowMethodGroup.addButton(ui->methodOCL,-1);
-    m_flowMethodGroup.setExclusive(true);
-
-    QString method = m_settings.value("preferences/flowMethod", "OpenCV-CPU").toString();
-    qDebug() << "method is: " << method;
-    int opencv_olc_supported = isOCLsupported();
-    if (opencv_olc_supported)  {
-      ui->methodOCL->setEnabled(true);
-      // add OpenCL devices
-      QList<QString> ocldevices = oclFillDevices();
-        ui->ocl_device->addItems(ocldevices);
-    }
-    else {
-        ui->methodOCL->setEnabled(false);
-    }
-    ui->preferredOpenCVAlgo->clear();
-    ui->preferredOpenCVAlgo->addItem(tr("Farneback"), QVariant(2));
-    ui->preferredOpenCVAlgo->addItem(tr("Dual TVL1"), QVariant(3));
-    int algo = m_settings.value("preferences/preferredOpenCVAlgo", 0).toInt();
-    ui->preferredOpenCVAlgo->setCurrentIndex(algo);
-    if ("V3D" == method) {
-        ui->methodV3D->setChecked(true);
-    } else if ("OpenCV-OCL" == method) {
-        ui->methodOCL->setChecked(true);
-        // restore selected device for OpenCL
-        int dev = m_settings.value("preferences/oclDriver", 0).toInt();
-        ui->ocl_device->setCurrentIndex(dev);
-    } else {
-        ui->methodOCV->setChecked(true);
-    }
-
 #if 0
     // TODO: remove
     // state of threading
@@ -61,18 +28,51 @@ PreferencesDialog::PreferencesDialog(QWidget *parent) :
         ui->precalcFlow->setChecked(false);
 #endif
 
+    {
+        // Curve editing
+        auto *group = new QGroupBox(tr("Curve editing"), this);
+        auto *form = new QFormLayout(group);
+        m_newSegments = new QComboBox(group);
+        m_newSegments->addItem(tr("Linear"));
+        m_newSegments->addItem(tr("Bézier (curved)"));
+        m_newSegments->setToolTip(tr("Curve type of the segments next to a newly added node. "
+                                     "Existing segments can be changed in their context menu or in the Node dock."));
+        m_newSegments->setCurrentIndex(m_settings.value("canvas/newSegmentsBezier", false).toBool() ? 1 : 0);
+        form->addRow(tr("New segments:"), m_newSegments);
+        // Before the spacer and the buttons
+        ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->count()-2, group);
+    }
+
+    {
+        // Cache budgets (spec 005, Q3)
+        auto *group = new QGroupBox(tr("Cache"), this);
+        auto *form = new QFormLayout(group);
+        m_memoryPercent = new QSpinBox(group);
+        m_memoryPercent->setRange(5, 75);
+        m_memoryPercent->setSuffix(tr(" % of the RAM"));
+        m_memoryPercent->setValue(Cache_sV::memoryBudgetPercent());
+        const qint64 ram = Cache_sV::totalRam();
+        m_memoryPercent->setToolTip(tr("Decoded frames and optical flow kept in memory; more avoids computing optical "
+                                       "flow twice in long renders. Default: 25 %. Installed RAM: %1.")
+                                    .arg(QLocale().formattedDataSize(ram, 1, QLocale::DataSizeIecFormat)));
+        form->addRow(tr("Memory:"), m_memoryPercent);
+        m_diskGiB = new QDoubleSpinBox(group);
+        m_diskGiB->setDecimals(1);   // same format as the cache view, e.g. 5.0 GiB
+        m_diskGiB->setRange(1, 10000);
+        m_diskGiB->setSuffix(tr(" GiB"));
+        m_diskGiB->setValue(DiskCache_sV::budgetGiB());
+        m_diskGiB->setToolTip(tr("Preview videos and frame indexes in %1. Least recently used "
+                                 "data is removed when the cache is larger; edited optical flow is always kept. "
+                                 "Default: 20 GiB.")
+                              .arg(CacheLocation_sV::root()));
+        form->addRow(tr("Disk:"), m_diskGiB);
+        ui->verticalLayout_2->insertWidget(ui->verticalLayout_2->count()-2, group);
+    }
+
+    wrapToolTips(this);
     connect(ui->bOk, SIGNAL(clicked()), this, SLOT(accept()));
     connect(ui->bCancel, SIGNAL(clicked()), this, SLOT(reject()));
-    connect(ui->bBuildFlow, SIGNAL(clicked()), this, SLOT(slotBrowseFlow()));
-    connect(ui->buildFlow, SIGNAL(textChanged(QString)), this, SLOT(slotValidateFlowBinary()));
-    connect(&m_flowMethodGroup, SIGNAL(buttonClicked(int)), this, SLOT(slotUpdateFlowMethod()));
-    connect(ui->bFFmpeg, SIGNAL(clicked()), this, SLOT(slotBrowseFfmpeg()));
 
-    if (!FlowSourceV3D_sV::validateFlowBinary(ui->buildFlow->text())) {
-        FlowSourceV3D_sV::correctFlowBinaryLocation();
-        ui->buildFlow->setText(m_settings.value("binaries/v3dFlowBuilder", "").toString());
-    }
-    slotValidateFlowBinary();
 }
 
 PreferencesDialog::~PreferencesDialog()
@@ -82,109 +82,13 @@ PreferencesDialog::~PreferencesDialog()
 
 void PreferencesDialog::accept()
 {
-    // V3D binary location
-    if (FlowSourceV3D_sV::validateFlowBinary(ui->buildFlow->text())) {
-        m_settings.setValue("binaries/v3dFlowBuilder", ui->buildFlow->text());
-    }
-
-    // Flow method
-    QString method("OpenCV-CPU");
-    if (ui->methodV3D->isChecked()) {
-        method = "V3D";
-    }
-    else if (ui->methodOCL->isChecked()) {
-        method = "OpenCV-OCL";
-        int dev = ui->ocl_device->currentIndex();
-        qDebug() << "OpenCV-OCL driver choosen is: " << dev;
-        m_settings.setValue("preferences/oclDriver", dev);
-    }
-    int algo = ui->preferredOpenCVAlgo->currentIndex();
-    m_settings.setValue("preferences/preferredOpenCVAlgo", algo);
-
-    qDebug() << "saving method: " << method;
-    m_settings.setValue("preferences/flowMethod", method);
-
-    // ffmpeg location
-    if (AvconvInfo::testAvconvExecutable(ui->ffmpeg->text())) {
-        m_settings.setValue("binaries/ffmpeg", ui->ffmpeg->text());
-    } else {
-        qDebug() << "Not a valid ffmpeg/avconv executable: " << ui->ffmpeg->text();
-    }
+    // The ffmpeg program is no longer used (spec 004, 4b)
+    m_settings.remove("binaries/ffmpeg");
+    m_settings.setValue("canvas/newSegmentsBezier", m_newSegments->currentIndex() == 1);
+    Cache_sV::setMemoryBudgetPercent(m_memoryPercent->value());
+    DiskCache_sV::setBudgetGiB(m_diskGiB->value());
 
     // Store the values right now
     m_settings.sync();
     QDialog::accept();
-}
-
-void PreferencesDialog::slotUpdateFlowMethod()
-{
-}
-
-void PreferencesDialog::slotUpdateFfmpeg()
-{
-    m_settings.setValue("binaries/ffmpeg", ui->ffmpeg->text());
-}
-
-void PreferencesDialog::slotValidateFlowBinary()
-{
-    if (FlowSourceV3D_sV::validateFlowBinary(ui->buildFlow->text())) {
-        ui->buildFlow->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colOk.name()));
-        ui->methodV3D->setEnabled(true);
-    } else {
-        ui->buildFlow->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
-        ui->methodV3D->setEnabled(false);
-        //ui->methodOCV->setChecked(true);
-    }
-}
-
-void PreferencesDialog::slotBrowseFlow()
-{
-    QFileDialog dialog;
-    dialog.setAcceptMode(QFileDialog::AcceptOpen);
-    dialog.setFileMode(QFileDialog::ExistingFile);
-    dialog.setDirectory(QFileInfo(ui->buildFlow->text()).absolutePath());
-    if (dialog.exec() == QDialog::Accepted) {
-        ui->buildFlow->setText(dialog.selectedFiles().at(0));
-        slotValidateFlowBinary();
-    }
-}
-
-void PreferencesDialog::slotBrowseFfmpeg()
-{
-    QFileDialog dialog;
-    dialog.setAcceptMode(QFileDialog::AcceptOpen);
-    dialog.setFileMode(QFileDialog::ExistingFile);
-    dialog.setDirectory(QFileInfo(ui->ffmpeg->text()).absolutePath());
-    if (dialog.exec() == QDialog::Accepted) {
-        ui->ffmpeg->setText(dialog.selectedFiles().at(0));
-        //slotValidateFffmpegBinary();
-    }
-}
-
-int PreferencesDialog::isOCLsupported()
-{
-#ifdef HAVE_OPENCV_OCL
-    return true;
-#else
-    return false;
-#endif
-}
-
-QList<QString> PreferencesDialog::oclFillDevices(void)
-{
-    QList<QString> device_list;
-#ifdef HAVE_OPENCV_OCL
-    using namespace cv::ocl;
-    PlatformsInfo platform_infos;
-    getOpenCLPlatforms(platform_infos);
-    for (unsigned int i = 0; i < platform_infos.size(); i++) {
-        const PlatformInfo *pi = platform_infos[i];
-        for (unsigned int j = 0; j < pi->devices.size(); j++) {
-            const DeviceInfo *di = pi->devices[j];
-            QString device = QString::fromStdString(di->deviceName);
-            device_list << device;
-        }
-    }
-#endif
-    return device_list;
 }

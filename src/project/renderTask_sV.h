@@ -20,6 +20,8 @@ class AbstractRenderTarget_sV;
 #include <QObject>
 #include <QMutex>
 
+#include <atomic>
+
 class RenderTask_sV : public QObject 
 {
     Q_OBJECT
@@ -27,6 +29,15 @@ class RenderTask_sV : public QObject
 public:
     RenderTask_sV(Project_sV *project);
     ~RenderTask_sV();
+
+    /**
+     * Builds a render task from the render settings stored in the project
+     * (target, frame rate, size, interpolation, motion blur, section), as the
+     * rendering dialog saves them. Used by the GUI and by `slowmoVideo render`.
+     * The optical flow parameters are not part of it.
+     * \throws Error_sV if the settings are incomplete or invalid
+     */
+    static RenderTask_sV *fromProjectPreferences(Project_sV *project) noexcept(false);
 
     /**
      * Requests the process to start
@@ -45,7 +56,10 @@ public:
     void setTimeRange(qreal start, qreal end);
     void setTimeRange(QString start, QString end);
 
-    QDir getRenderDirectory();
+
+    qreal timeStart() const { return m_timeStart; }
+    qreal timeEnd() const { return m_timeEnd; }
+    AbstractRenderTarget_sV *renderTarget() const { return m_renderTarget; }
 
     /// Rendered frames per second
     Fps_sV fps() { return m_prefs.fps(); }
@@ -53,6 +67,16 @@ public:
     QSize resolution();
 
     RenderPreferences_sV& renderPreferences() { return m_prefs; }
+    const RenderPreferences_sV& renderPreferences() const { return m_prefs; }
+    Project_sV *project() const { return m_project; }
+    /// Number of frames of the section
+    int framesTotal() const;
+    /**
+      Continue an earlier video render (spec 003 B15): the first \c frames frames are kept from the
+      existing file (see RenderRecord_sV::resumeState()) and the rest is rendered.
+      */
+    void setResume(int frames);
+    int resumeFrames() const { return m_resumeFrames; }
     
     void setupProgress(QString desc, int taskSize);
     void updateProgress(int value);
@@ -63,7 +87,7 @@ private:
     /**
      *  true when Worker is doing work
      */
-    bool _working;
+    std::atomic<bool> _working;
     /**
      * Protects access to #_abort
      */
@@ -76,11 +100,13 @@ private:
 
     qreal m_timeStart;
     qreal m_timeEnd;
+    int m_resumeFrames = 0;
 
     QElapsedTimer m_stopwatch;
     qint64 m_renderTimeElapsed;
 
-    bool m_stopRendering; //  Process is aborted when true
+    /// Set by slotStopRendering() from any thread (also a signal handler); the render loop stops
+    std::atomic<bool> m_stopRendering;
     qreal m_nextFrameTime;
 
     qreal m_prevTime;
@@ -111,7 +137,13 @@ signals:
     void signalNewTask(QString desc, int taskSize);
     
 public slots:
+    /**
+      Renders the task: the frames are planned in this thread (shutter functions), rendered by
+      renderPreferences().threads workers out of order, and written in order (spec 006, 6b).
+      Returns when done; emits exactly one of finished, stopped, aborted.
+      */
     void slotContinueRendering();
+    /// Stops rendering after the frames in progress. Thread-safe; can be connected directly.
     void slotStopRendering();
 
 };

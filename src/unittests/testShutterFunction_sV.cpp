@@ -4,12 +4,10 @@
 
 void TestShutterFunction_sV::initTestCase()
 {
-    int i = 0;
-    app = new QCoreApplication(i, NULL);
+    // The QCoreApplication is created in main() (testAll.cpp)
 }
 void TestShutterFunction_sV::cleanupTestCase()
 {
-    delete app;
 }
 
 void TestShutterFunction_sV::testZeroFunction()
@@ -61,4 +59,29 @@ void TestShutterFunction_sV::testWithVariables()
 //        qDebug() << "QScript says " << qsc << " (Qt: " << speed << ")";
         QVERIFY(fabs(speed-qsc) < .0001);
     }
+}
+
+void TestShutterFunction_sV::testTemplateFunction()
+{
+    // Default function from the template: Math.sin(x*Math.PI)
+    ShutterFunction_sV f;
+    for (float x = 0; x <= 1; x += .1) {
+        float expected = std::sin(x*M_PI);
+        QVERIFY(fabs(expected - f.evaluate(x, 0, 24, 0, 0)) < .0001);
+    }
+}
+
+void TestShutterFunction_sV::testInvalidFunction()
+{
+    // Syntax errors, runtime errors and non-numeric results evaluate to 0
+    ShutterFunction_sV f;
+    f.updateFunction("return (;");
+    QCOMPARE(f.evaluate(.5, 0, 24, 0, 0), 0.f);
+    f.updateFunction("return undefinedVariable * 2;");
+    QCOMPARE(f.evaluate(.5, 0, 24, 0, 0), 0.f);
+    f.updateFunction("return 'abc';");
+    QCOMPARE(f.evaluate(.5, 0, 24, 0, 0), 0.f);
+    // Recovers after a valid function is set again
+    f.updateFunction("return 2*x;");
+    QVERIFY(fabs(f.evaluate(.5, 0, 24, 0, 0) - 1) < .0001);
 }

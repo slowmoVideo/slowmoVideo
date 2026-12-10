@@ -8,6 +8,7 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
+#include <algorithm>
 #include "segmentList_sV.h"
 
 #include <QtCore/QDebug>
@@ -29,7 +30,7 @@ void SegmentList_sV::grow()
 {
     m_list.append(Segment_sV(m_list.size()));
     unselectAll();
-    qSort(m_list);
+    std::sort(m_list.begin(), m_list.end());
 
     for (int i = 0; i < m_list.size(); i++) {
         qDebug() << "Segment " << i << ": " << toString(m_list.at(i));

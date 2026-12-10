@@ -15,13 +15,27 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QImage>
 #include <QCache>
-#include <QtCore/QDir>
+#include <QMutex>
+#include <QObject>
+#include <QSize>
+
+#include <opencv2/core.hpp>
+#include <memory>
 
 class Project_sV;
+class ProxyBuilder_sV;
+class ProxyReader_sV;
+class QTimer;
 
 class Div0Exception {};
 
-/** \brief Represents a source for input frames, like a video or an image sequence */
+/**
+  \brief Represents a source for input frames, like a video or an image sequence
+
+  Frames are read on demand (spec 004): frameAt() gives frames for rendering, previewFrame()
+  gives small frames for display from the proxy video, which initialize() builds in the
+  background. frameAt() may be called from the render thread.
+  */
 class AbstractFrameSource_sV : public QObject
 {
     Q_OBJECT
@@ -32,18 +46,16 @@ public:
     const Project_sV* project() { return m_project; }
 
     /**
-      \fn initialize()
-      Initializes the frame source (like extracting frames from a video).
-      When re-implementing this method, the parent function must be called in order for
-      initialized() to work.
+      Starts building the proxy video in the background (if it does not exist yet).
+      The source can be used during that time; previewFrame() shows a placeholder for frames
+      whose proxy is not ready.
       \see signalNextTask() and the other signals
       */
-    /**
-      \fn initialized()
-      \return \c true, if the frame source has been initialized.
-      */
-    virtual void initialize() = 0;
-    virtual bool initialized() const = 0;
+    virtual void initialize();
+    /// \return \c true when the proxy video is complete
+    virtual bool initialized() const;
+    /// Reason why the proxy could not be built, empty if there is none
+    QString proxyError() const { return m_proxyError; }
 
     /**
       \fn framesCount()
@@ -53,30 +65,42 @@ public:
     virtual const Fps_sV* fps() const = 0;
     double maxTime() const noexcept(false);
 
-    /*
-     * add a qcache here for perf loading
-     */
-    QCache<QString,QImage> frameCache;
-    // use it in frameAt
     /**
-      \fn frameAt()
-      \return The frame at the given position, as image. Fails
-      if the frames have not been extracted yet.
+      Fingerprint of the source files (CacheLocation_sV::sourceFingerprint()); names the source
+      tier of the cache, which projects on the same source share. Empty if there is no source.
       */
-    /**
-      \fn framePath()
-      \return The path to the frame at position \c frame
-      */
-    virtual QImage frameAt(const uint frame, const FrameSize frameSize = FrameSize_Orig) = 0;
-    virtual const QString framePath(const uint frame, const FrameSize frameSize = FrameSize_Orig) const = 0;
+    virtual QString fingerprint() const { return QString(); }
+    /// Prefix of this source's frame keys in Cache_sV
+    QString cacheKeyPrefix() const;
 
-    virtual void loadOrigFrames() =0;
-    
+    /// Size of the original frames (as displayed)
+    virtual QSize frameSize() const = 0;
+    /// Size of the frames for FrameSize_Small (halved until at most 600 px wide)
+    QSize smallSize() const;
+
+    /**
+      \return The frame at the given position, for rendering: 16-bit BGR (\c CV_16UC3), from the
+      memory cache. The pixels are shared with the cache and must not be changed. Throws Error_sV
+      if the frame cannot be read; empty if the source is empty. Thread-safe.
+      */
+    cv::Mat frameMat(const uint frame, const FrameSize frameSize = FrameSize_Orig) noexcept(false);
+    /// frameMat() rounded to 8 bit (\c Format_RGB32), e.g. for display and optical flow
+    QImage frameAt(const uint frame, const FrameSize frameSize = FrameSize_Orig) noexcept(false);
+    /**
+      Small frame for display (monitors), from the proxy video. A null image if the proxy
+      of this frame is not ready yet (spec 007, H3). Thread-safe; the last previewCacheSize() frames are kept
+      in memory. Decodes, so the UI thread uses a PreviewLoader_sV instead (spec 007, H2).
+      */
+    virtual QImage previewFrame(const uint frame);
+    /// True if the proxy of this frame is ready, so previewFrame() returns the frame
+    virtual bool previewAvailable(const uint frame);
+    static int previewCacheSize() { return 64; }
+
 signals:
     /**
       \fn void signalNextTask(const QString taskDescription, int taskSize)
-      A new task has been started, like extracting frames from a video when loading a new frame source.
-      \param taskSize Number of task items in this task (e.g. number of frames to extract from a video file)
+      A new task has been started, like building the proxy video.
+      \param taskSize Number of task items in this task (e.g. number of frames)
       */
     /**
       \fn void signalTaskProgress(int progress)
@@ -85,7 +109,7 @@ signals:
       */
     /**
       \fn void signalTaskItemDescription(const QString desc)
-      \param desc Description for the current task (like the file name of an extracted frame)
+      \param desc Description for the current task
       */
     /**
       \fn void signalAllTasksFinished()
@@ -95,24 +119,38 @@ signals:
     void signalTaskProgress(int progress);
     void signalTaskItemDescription(const QString desc);
     void signalAllTasksFinished();
+    /// Progress of building the preview in percent (100 when complete), at least once per second
+    void signalPreviewProgress(int percent);
+    /// More preview segments are ready: frames that were not ready may be now
+    void signalPreviewSegmentsReady();
 
 public slots:
-    /**
-      \fn slotAbortInitialization()
-      Should abort the initialization of the frame source since this might take a long time
-      (e.g. extracting large frames from a long video, or re-sizing lots of frames).
-      */
-    /**
-      \fn slotUpdateProjectDir()
-      Informs the frame source that the project directory has changed. If the frame source created sub-directories
-      in the old project directories, it can e.g. delete them and create them at the new place.
-      */
-    virtual void slotAbortInitialization() = 0;
-    virtual void slotUpdateProjectDir() = 0;
+    /// Stops building the proxy video; it continues from the last finished segment next time.
+    virtual void slotAbortInitialization();
 
 protected:
     const Project_sV *m_project;
 
+    /// Reads the frame from the source (original size, \c CV_16UC3 BGR); called with the frame mutex locked
+    virtual cv::Mat readFrame(int64_t frame) noexcept(false) = 0;
+    /// Creates the proxy builder, or nullptr if there is nothing to build
+    virtual ProxyBuilder_sV *createProxyBuilder() { return nullptr; }
+    /// Folder of the proxy video (source tier of the cache)
+    QString proxyDir() const;
+
+private:
+    QMutex m_frameMutex;
+    QMutex m_previewMutex;
+    std::unique_ptr<ProxyReader_sV> m_proxyReader;
+    QCache<uint, QImage> m_previewCache;
+    ProxyBuilder_sV *m_proxyBuilder;
+    QTimer *m_progressTimer;
+    int64_t m_readySegments = 0;
+    QString m_proxyError;
+
+private slots:
+    void slotProxyProgress();
+    void slotProxyFinished();
 };
 
 

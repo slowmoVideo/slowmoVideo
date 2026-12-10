@@ -17,7 +17,7 @@ the Free Software Foundation, either version 3 of the License, or
 AboutDialog::AboutDialog(QWidget *parent) :
     QDialog(parent),
     ui(new Ui::AboutDialog),
-    m_appIcon(":icons/slowmoIcon.png")
+    m_appIcon(":/icons/slowmoIcon.png")
 {
     ui->setupUi(this);
     ui->lblVersion->setText(tr("Version %1, %2").arg(Version_sV::version).arg(Version_sV::bits));

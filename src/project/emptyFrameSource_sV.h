@@ -21,21 +21,15 @@ public:
     EmptyFrameSource_sV(const Project_sV *project);
     ~EmptyFrameSource_sV() {}
 
-    void initialize();
-    bool initialized() const { return true; }
+    bool initialized() const override { return true; }
 
-    int64_t framesCount() const { return 1000; }
-    const Fps_sV* fps() const { return &m_fps; }
-    int frameRateNum() const { return 24; }
-    int frameRateDen() const { return 1; }
-    QImage frameAt(const uint, const FrameSize = FrameSize_Orig) { return QImage(); }
-    const QString framePath(const uint, const FrameSize) const { return QString(); }
+    int64_t framesCount() const override { return 1000; }
+    const Fps_sV* fps() const override { return &m_fps; }
+    QSize frameSize() const override { return QSize(); }
+    QImage previewFrame(const uint) override { return QImage(); }
 
-    void loadOrigFrames() {};
-    
-public slots:
-    void slotAbortInitialization() {}
-    void slotUpdateProjectDir() {}
+protected:
+    cv::Mat readFrame(int64_t) override { return cv::Mat(); }
 
 private:
     Fps_sV m_fps;

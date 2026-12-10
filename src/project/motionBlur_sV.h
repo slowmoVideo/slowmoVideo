@@ -11,9 +11,10 @@ the Free Software Foundation, either version 3 of the License, or
 #ifndef MOTIONBLUR_SV_H
 #define MOTIONBLUR_SV_H
 
-#include <QtCore/QDir>
-#include <QtGui/QImage>
+#include <QtCore/QList>
+#include <opencv2/core.hpp>
 #include "renderPreferences_sV.h"
+
 class Project_sV;
 
 /// Thrown if the frame range is too small for motion blur to still make sense
@@ -22,13 +23,11 @@ public:
     RangeTooSmallError_sV(QString msg) : Error_sV(msg) {}
 };
 
-/// If a frame is closer than this to a full frame, the full frame will be used instead.
-#define MOTIONBLUR_PRECISION_LIMIT .01
-
 /**
-  \brief Renders motion blur
-  \todo Force fast blurring for a segment?
-  \todo Use .jpg for cached frames?
+  \brief Renders motion blur by stacking (averaging) interpolated frames within the shutter time.
+
+  The frames come from the interpolator in float and are not cached on disk (spec 006, 6b).
+  Thread-safe once the sample numbers are set.
   */
 class MotionBlur_sV
 {
@@ -36,61 +35,42 @@ public:
     MotionBlur_sV(Project_sV *project);
 
     /**
-      Selects either fastBlur() or slowmoBlur(), depending on the replay speed.
+      Selects either fastBlur() or slowmoBlur(), depending on the replay speed, or nearest().
       \param replaySpeed Must be >= 0
       */
-    QImage blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs) noexcept(false);
-
+    cv::Mat blur(float startFrame, float endFrame, float replaySpeed, RenderPreferences_sV prefs,
+                 bool fadeOut = false) noexcept(false);
     /**
-      Blurs frames using cached frames on fixed, coarse-grained intervals.
-      If the replay speed is high enough, it does not matter if frame 1.424242 or frame 1.5 is used
-      together with other frames for rendering motion blur. That way calculation can be sped up a little bit.
+      Stacks frames at source positions on a grid of 1/8, 1/4, … frames (at most maxSamples()).
+      Used when the replay speed is high, where the exact sub-frame positions do not matter.
+      \throws RangeTooSmallError_sV if fewer than two positions fall into the range
       */
-    QImage fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs) noexcept(false);
+    cv::Mat fastBlur(float startFrame, float endFrame, const RenderPreferences_sV &prefs, bool fadeOut = false) noexcept(false);
+    /// Stacks slowmoSamples() evenly spaced frames, for low replay speeds
+    cv::Mat slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV& prefs, bool fadeOut = false) noexcept(false);
+    /// The source frame at \c startFrame, no blur
+    cv::Mat nearest(float startFrame, const RenderPreferences_sV& prefs);
 
-    /**
-      Blurs frames that are re-played at very low speed, such that fastBlur() cannot be used.
-      The blurred parts of the image still need to move slowly, rounding frames to interpolate to 0.5
-      would not work therefore.
-      */
-    QImage slowmoBlur(float startFrame, float endFrame, const RenderPreferences_sV& prefs);
-
-    QImage convolutionBlur(float startFrame, float endFrame, float replaySpeed, const RenderPreferences_sV& prefs);
-
-    QImage nearest(float startFrame, const RenderPreferences_sV& prefs);
-
-    /**
-      \fn setSlowmoSamples();
-      Sets the minimum number of samples for motion blur. This is ignored by fastBlur() where the interpolation scale
-      is fixed (i.e. at most 1/8 steps between two frames). However slowmoBlur() uses this exact value for interpolating.
-      */
-    /**
-      \fn setMaxSamples();
-      Sets the maximum number of samples that are used for rendering motion blur.
-      */
+    /// Number of samples for slowmoBlur()
     void setSlowmoSamples(int slowmoSamples);
+    /// Maximum number of samples for fastBlur()
     void setMaxSamples(int maxSamples);
-    void setSlowmoMaxFrameDistance(float distance);
-
     int slowmoSamples() const { return m_slowmoSamples; }
     int maxSamples() const { return m_maxSamples; }
 
-public slots:
-    void slotUpdateProjectDir();
-
 private:
     Project_sV *m_project;
-    QDir m_dirCacheSmall;
-    QDir m_dirCacheOrig;
-
     int m_slowmoSamples;
     int m_maxSamples;
     float m_slowmoMaxFrameDist;
 
-    QString cachedFramePath(float framePos, const RenderPreferences_sV &prefs, bool highPrecision = false);
-    void createDirectories();
-
-    QDir cacheDir(FrameSize size) const;
+    /// Mean of the frames at the given source positions
+    /**
+      Mean of the interpolated frames at \c positions. With \c fadeOut (trail preset), each frame is
+      weighted by ShutterPreset_sV::weight() of its position between \c startFrame (oldest) and \c endFrame.
+      */
+    cv::Mat stack(const QList<float> &positions, const RenderPreferences_sV &prefs,
+                  float startFrame = 0, float endFrame = 0, bool fadeOut = false) noexcept(false);
 };
 
 #endif // MOTIONBLUR_SV_H

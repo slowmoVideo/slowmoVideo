@@ -10,17 +10,18 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "imagesFrameSource_sV.h"
 #include "project_sV.h"
+#include "cacheLocation_sV.h"
+#include "../media/proxy_sV.h"
 
 #include <QtCore/QFileInfo>
 #include <QtCore/QDebug>
 #include <QtGui/QImageReader>
 
+#include <opencv2/imgcodecs.hpp>
+
 ImagesFrameSource_sV::ImagesFrameSource_sV(Project_sV *project, QStringList images) noexcept(false) :
     AbstractFrameSource_sV(project),
-    m_fps(24, 1),
-    m_initialized(false),
-    m_stopInitialization(false),
-    m_nextFrame(0)
+    m_fps(24, 1)
 {
     QString msg = validateImages(images);
     if (msg.length() > 0) {
@@ -36,26 +37,25 @@ ImagesFrameSource_sV::ImagesFrameSource_sV(Project_sV *project, QStringList imag
         qDebug() << "Supported image formats: " << QImageReader::supportedImageFormats();
         throw FrameSourceError(QString("Cannot read image: %1").arg(m_imagesList.at(0)));
     }
-    m_sizeSmall = repImage.size();
-    if (m_sizeSmall.isEmpty()) {
+    m_size = repImage.size();
+    if (m_size.isEmpty()) {
         throw FrameSourceError(QString("Image read from %1 is empty.").arg(m_imagesList.at(0)));
     }
-    while (m_sizeSmall.width() > 600) {
-        m_sizeSmall = m_sizeSmall/2;
-    }
 
-    createDirectories();
+    // The proxy depends only on the input images: source tier of the cache
+    m_fingerprint = CacheLocation_sV::sourceFingerprint(m_imagesList);
 }
 
 QString ImagesFrameSource_sV::validateImages(const QStringList images)
 {
     if (images.size() == 0) { return tr("No images selected."); }
 
-    QSize size = QImage(images.at(0)).size();
+    QSize size = QImageReader(images.at(0)).size();
     for (int i = 0; i < images.length(); i++) {
-        if (QImage(images.at(i)).size() != size) {
+        const QSize s = QImageReader(images.at(i)).size();
+        if (s != size) {
             return tr("Image %1 is not of the same size (%2) as the first image (%3).")
-                    .arg(images.at(i)).arg(toString(QImage(images.at(i)).size())).arg(toString(size));
+                    .arg(images.at(i)).arg(toString(s)).arg(toString(size));
         }
     }
     return QString();
@@ -66,83 +66,39 @@ const QStringList ImagesFrameSource_sV::inputFiles() const
     return m_imagesList;
 }
 
-void ImagesFrameSource_sV::slotUpdateProjectDir()
-{
-    //TODO: really needed ?
-    //m_dirImagesSmall.rmdir(".");
-    createDirectories();
-}
-
-void ImagesFrameSource_sV::createDirectories()
-{
-    m_dirImagesSmall = m_project->getDirectory("frames/imagesSmall");
-}
-
-void ImagesFrameSource_sV::initialize()
-{
-    m_stopInitialization = false;
-    QMetaObject::invokeMethod(this, "slotContinueInitialization", Qt::QueuedConnection);
-}
-bool ImagesFrameSource_sV::initialized() const
-{
-    return m_initialized;
-}
-
-/// \todo What if image missing?
-void ImagesFrameSource_sV::slotContinueInitialization()
-{
-    emit signalNextTask(tr("Creating preview images from the input images"), m_imagesList.size());
-    for (; m_nextFrame < m_imagesList.size(); m_nextFrame++) {
-
-        QString outputFile(framePath(m_nextFrame, FrameSize_Small));
-        if (QFile(outputFile).exists()) {
-            emit signalTaskItemDescription(tr("Resized image already exists for %1").arg(QFileInfo(m_imagesList.at(m_nextFrame)).fileName()));
-        } else {
-            emit signalTaskItemDescription(tr("Re-sizing image %1 to:\n%2")
-                                           .arg(QFileInfo(m_imagesList.at(m_nextFrame)).fileName())
-                                           .arg(outputFile));
-            QImage small = QImage(m_imagesList.at(m_nextFrame)).scaled(m_sizeSmall, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-            small.save(outputFile);
-        }
-
-        emit signalTaskProgress(m_nextFrame);
-        if (m_stopInitialization) {
-            break;
-        }
-    }
-    m_initialized = true;
-    emit signalAllTasksFinished();
-}
-
-void ImagesFrameSource_sV::slotAbortInitialization()
-{
-    m_stopInitialization = true;
-}
-
 int64_t ImagesFrameSource_sV::framesCount() const
 {
     return m_imagesList.size();
 }
+
 const Fps_sV* ImagesFrameSource_sV::fps() const
 {
     return &m_fps;
 }
 
-QImage ImagesFrameSource_sV::frameAt(const uint frame, const FrameSize frameSize)
+cv::Mat ImagesFrameSource_sV::readFrame(int64_t frame) noexcept(false)
 {
-    if (int(frame) < m_imagesList.size()) {
-        return QImage(framePath(frame, frameSize));
-    } else {
-        return QImage();
+    // 8 or 16 bit (PNG, TIFF); like QImage before, the EXIF orientation is not applied
+    const cv::Mat image = cv::imread(m_imagesList.at(int(frame)).toStdString(),
+                                     cv::IMREAD_COLOR | cv::IMREAD_ANYDEPTH | cv::IMREAD_IGNORE_ORIENTATION);
+    if (image.empty()) {
+        throw FrameSourceError(tr("Cannot read the image %1.").arg(m_imagesList.at(int(frame))));
     }
-}
-const QString ImagesFrameSource_sV::framePath(const uint frame, const FrameSize frameSize) const
-{
-    switch (frameSize) {
-    case FrameSize_Orig:
-        return QString(m_imagesList.at(frame));
-    case FrameSize_Small:
+    cv::Mat bgr16;
+    switch (image.depth()) {
+    case CV_8U:
+        image.convertTo(bgr16, CV_16U, 257);
+        break;
+    case CV_16U:
+        bgr16 = image;
+        break;
     default:
-        return QString(m_dirImagesSmall.absoluteFilePath(QFileInfo(m_imagesList.at(frame)).completeBaseName() + ".png"));
+        image.convertTo(bgr16, CV_16U, image.depth() == CV_32F || image.depth() == CV_64F ? 65535 : 1);
     }
+    return bgr16;
+}
+
+ProxyBuilder_sV *ImagesFrameSource_sV::createProxyBuilder()
+{
+    return new ProxyBuilder_sV(proxyDir(), m_imagesList);
 }

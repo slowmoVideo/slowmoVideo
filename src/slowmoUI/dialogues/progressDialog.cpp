@@ -61,8 +61,9 @@ void ProgressDialog::slotAborted(const QString &message)
 {
     if (message.length() > 0) {
         // Show message
-        QMessageBox box(QMessageBox::Warning, tr("Aborted"), message, QMessageBox::Ok);
-        box.show();
+        reject();
+        QMessageBox::information(parentWidget(), tr("Aborted"), message);
+        return;
     }
     reject();
 }

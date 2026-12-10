@@ -3,11 +3,10 @@
 
 #include <QDialog>
 #include <QtCore/QSettings>
-#include <QButtonGroup>
-#include "opencv2/opencv_modules.hpp"
-#ifdef HAVE_OPENCV_OCL
-#include "opencv2/ocl/ocl.hpp"
-#endif
+
+class QComboBox;
+class QSpinBox;
+class QDoubleSpinBox;
 
 namespace Ui {
     class PreferencesDialog;
@@ -26,17 +25,10 @@ protected slots:
 
 private:
     Ui::PreferencesDialog *ui;
-    QButtonGroup m_flowMethodGroup;
     QSettings m_settings;
-    int isOCLsupported();
-    QList<QString> oclFillDevices(void);
-
-private slots:
-    void slotValidateFlowBinary();
-    void slotUpdateFlowMethod();
-    void slotUpdateFfmpeg();
-    void slotBrowseFlow();
-    void slotBrowseFfmpeg();
+    QComboBox *m_newSegments; ///< Curve type of new segments (linear or Bézier, #2)
+    QSpinBox *m_memoryPercent;
+    QDoubleSpinBox *m_diskGiB;
 
 };
 

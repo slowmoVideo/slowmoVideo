@@ -13,6 +13,8 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include <QDialog>
 
+class QCheckBox;
+
 namespace Ui {
     class RenderingDialog;
 }
@@ -39,6 +41,8 @@ public slots:
     bool slotValidate();
 
 private:
+    QCheckBox *m_skipExisting; ///< Image sequence: keep existing frames (#47)
+    QCheckBox *m_sixteenBit;   ///< Image sequence: 16-bit PNG/TIFF (spec 006, 6c)
     Ui::RenderingDialog *ui;
 
     Project_sV *m_project;
@@ -49,15 +53,16 @@ private:
     void fillTagLists();
 
 private slots:
+    void slotUpdateSixteenBit();
     void slotBrowseImagesDir();
     void slotBrowseVideoFile();
+    void slotCodecChanged();
     void slotUpdateRenderTarget();
 
     void slotSectionModeChanged();
     void slotTagIndexChanged();
 
     void slotSaveSettings();
-    void slotClearFlowCache();
 
 };
 

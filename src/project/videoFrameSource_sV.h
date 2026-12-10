@@ -13,102 +13,49 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "abstractFrameSource_sV.h"
 #include "../lib/defs_sV.hpp"
-#include "../lib/avconvInfo_sV.h"
-#include <QtCore/QDir>
-#include <QtCore/QFile>
-#include <QtCore/QTimer>
-#include <QtCore/QSettings>
-#include <QtCore/QSemaphore>
+#include "../media/mediaInfo_sV.h"
 
-#include "../lib/videoInfo_sV.h"
+#include <memory>
 
-class QProcess;
+class MediaSource_sV;
 class Project_sV;
 
 /**
-  \brief Uses frames from a video file
-  \todo Use libav directly for frame extraction? (not the ffmpeg command)
-  \todo Extract full frames only before rendering, only used ones
+  \brief Frames from a video file, decoded with libav (spec 004)
+
+  The frame index (timestamp of every frame) is built when the source is opened and kept in
+  the source tier of the cache. Original frames are decoded on demand; small frames for
+  display come from the proxy video.
  */
 class VideoFrameSource_sV : public AbstractFrameSource_sV
 {
     Q_OBJECT
 public:
-    /** Builds a new video frame source from the given file. */
+    /** Opens the video. Throws FrameSourceError with the reason if it cannot be read. */
     VideoFrameSource_sV(const Project_sV *project, const QString &filename) noexcept(false);
-
     ~VideoFrameSource_sV();
 
-    void initialize();
-    bool initialized() const;
-
-    int64_t framesCount() const;
-    void setFramesCount(int64_t framesCount);
-
-    const Fps_sV* fps() const;
-    QImage frameAt(const uint frame, const FrameSize frameSize = FrameSize_Orig);
-    const QString framePath(const uint frame, const FrameSize frameSize) const;
+    int64_t framesCount() const override;
+    const Fps_sV* fps() const override;
+    QSize frameSize() const override;
 
     /** \return The absolute path of the input video file. */
     const QString videoFile() const;
+    QString fingerprint() const override { return m_fingerprint; }
+    /// Properties of the video; frameCount and vfr come from the frame index
+    const MediaInfo_sV &mediaInfo() const { return m_info; }
 
-    void loadOrigFrames();
-    
-public slots:
-    void slotAbortInitialization();
-    void slotUpdateProjectDir();
-
-private:
-    static QRegExp regexFrameNumber;
+protected:
+    cv::Mat readFrame(int64_t frame) noexcept(false) override;
+    ProxyBuilder_sV *createProxyBuilder() override;
 
 private:
-    QFile m_inFile;
-    QDir m_dirFramesSmall;
-    QDir m_dirFramesOrig;
-    QSettings m_settings;
-    AvconvInfo m_avconvInfo;
-
-    VideoInfoSV *m_videoInfo;
+    QString m_inFile;
+    QString m_fingerprint;
+    MediaInfo_sV m_info;
+    std::shared_ptr<const FrameIndex_sV> m_index;
+    std::unique_ptr<MediaSource_sV> m_source;
     Fps_sV m_fps;
-
-    QTimer *m_timer;
-    QProcess *m_ffmpeg;
-    QSemaphore m_ffmpegSemaphore;
-    bool m_initialized;
-    int64_t cur_frame;
-
-    void createDirectories();
-    /**
-      Extracts the frames from the video file into single images
-      */
-    void extractFramesFor(const FrameSize frameSize, QProcess *process);
-    /**
-      Checks the availability of the frames and decides
-      whether they need to be extracted with extractFrames()
-      */
-    bool rebuildRequired(const FrameSize frameSize);
-
-    void locateFFmpeg();
-
-public:
-    static bool testFfmpegExecutable(QString path);
-
-signals:
-    /** Emitted when the task for extracting original-sized images has finished (or has been terminated) */
-    void signalExtractOrigFramesFinished();
-    /** Emitted when the task for extracting thumbnail-sized images has finished (or has been terminated) */
-    void signalExtractSmallFramesFinished();
-
-private slots:
-    void slotExtractOrigFrames();
-    void slotExtractSmallFrames();
-    void slotInitializationFinished();
-    /**
-      Checks the progress of the ffmpeg threads by reading their stderr
-      and emits signalTaskProgress() and signalTaskItemDescription() if necessary.
-      */
-    void slotProgressUpdate();
-
 };
 
 #endif // VIDEOFRAMESOURCE_SV_H

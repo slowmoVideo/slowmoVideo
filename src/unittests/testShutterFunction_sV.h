@@ -15,9 +15,10 @@ private slots:
     void testZeroFunction();
     void testFunctions();
     void testWithVariables();
+    void testTemplateFunction();
+    void testInvalidFunction();
 
 private:
-    QCoreApplication *app;
 };
 
 #endif // TESTSHUTTERFUNCTION_SV_H

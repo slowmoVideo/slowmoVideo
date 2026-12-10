@@ -41,7 +41,13 @@ RenderPreview::~RenderPreview()
 
 void RenderPreview::load(Project_sV *project)
 {
+    if (m_future.isRunning()) {
+        // The preview of the previous project is not shown (F19); it still uses that project.
+        m_future.waitForFinished();
+    }
+    m_future = QFuture<QImage>(); // a pending finished() of the old preview is ignored
     m_project = project;
+    ui->imageDisplay->clearImage();
 }
 
 void RenderPreview::notify(const QString message)
@@ -75,7 +81,7 @@ void RenderPreview::slotRenderAt(qreal time)
             prefs.interpolation = m_project->preferences()->renderInterpolationType();
             prefs.size = FrameSize_Orig;
 
-            m_future = QtConcurrent::run(m_project, &Project_sV::render, time, prefs);
+            m_future = QtConcurrent::run(&Project_sV::render, m_project, time, prefs);
             m_futureWatcher.setFuture(m_future);
             if (m_future.isFinished()) {
                 qDebug() << "qFuture has already finished! Manually calling update.";
@@ -89,9 +95,10 @@ void RenderPreview::slotRenderAt(qreal time)
 
 void RenderPreview::slotUpdateImage()
 {
-    qDebug() << "Updating preview image now. Saving as /tmp/renderPreview.jpg."; ///< \todo do not save anymore
+    if (m_future.resultCount() == 0) {
+        return; // the preview of a previous project, or it failed
+    }
     ui->imageDisplay->loadImage(m_future.result());
-    ui->imageDisplay->image().save(QDir::tempPath () + "/renderPreview.jpg");
     repaint();
     notify(tr("Preview rendering finished."));
 }

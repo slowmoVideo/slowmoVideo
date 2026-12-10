@@ -13,7 +13,7 @@
 
 void testSave()
 {
-    Project_sV proj("/tmp");
+    Project_sV proj;
     proj.loadFrameSource(new VideoFrameSource_sV(&proj, "/data/Videos/2010-09-14-DSC_5111.AVI"));
     XmlProjectRW_sV writer;
     writer.saveProject(&proj, "/tmp/test.sVproj");

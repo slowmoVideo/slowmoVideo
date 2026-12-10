@@ -7,9 +7,12 @@ it under the terms of the GNU General Public License as published by
 the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
+#include <algorithm>
 #include "config.h"
 
 #include "renderingDialog.h"
+#include "../toolTips.h"
+#include <QCheckBox>
 #include "ui_renderingDialog.h"
 
 #include "lib/defs_sV.hpp"
@@ -17,25 +20,23 @@ the Free Software Foundation, either version 3 of the License, or
 #include "project/project_sV.h"
 #include "project/projectPreferences_sV.h"
 #include "project/renderTask_sV.h"
+#include "project/renderRecord_sV.h"
 #include "project/imagesRenderTarget_sV.h"
 #include "project/abstractFlowSource_sV.h"
-#include "project/flowSourceOpenCV_sV.h"
 
-#ifdef USE_FFMPEG
-#if 0
-#include "project/new_videoRenderTarget.h"
-#else
 #include "project/exportVideoRenderTarget.h"
-#endif
-#else
-#include "project/videoRenderTarget_sV.h"
-#endif
+#include "media/mediaSink_sV.h"
 #include "project/emptyFrameSource_sV.h"
 
+#include <QBoxLayout>
 #include <QButtonGroup>
+#include <QLabel>
 #include <QFileDialog>
 #include <QSettings> // TODO: better
 #include <QMessageBox>
+#include <QApplication>
+#include <QPushButton>
+#include <QDir>
 
 RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     QDialog(parent),
@@ -52,7 +53,7 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     QString mode(m_project->preferences()->renderSectionMode());
     if (mode == "full") {
         ui->radioFullProject->setChecked(true);
-    } else if (mode == "expr") {
+    } else if (mode == "expr" || mode == "time") {
         ui->radioSection->setChecked(true);
     } else if (mode == "tags") {
         ui->radioTagSection->setChecked(true);
@@ -61,47 +62,13 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
         Q_ASSERT(false);
     }
 
-    // Optical flow
-    ui->lambda->setValue(m_project->preferences()->flowV3DLambda());
-
-    QSettings settings; //TODO: better define in project ?
-    ui->opticalFlowAlgo->clear();
-    QString flow_method = settings.value("preferences/flowMethod", "OpenCV-CPU").toString();
-    if (flow_method == "V3D") {
-        ui->opticalFlowAlgo->addItem(tr("flowBuilder"), QVariant(1));
-    } else {
-        ui->opticalFlowAlgo->addItem(tr("OpenCV - Farneback"), QVariant(2));
-        ui->opticalFlowAlgo->addItem(tr("OpenCV - Dual TVL1"), QVariant(3));
-    }
-
-    connect(ui->opticalFlowAlgo, SIGNAL(activated(int)),
-            ui->flowStackedWidget, SLOT(setCurrentIndex(int)));
-
-    QWidget *flowbuilder_pane = ui->flowStackedWidget->widget(0);
-    QWidget *farneback_pane = ui->flowStackedWidget->widget(1);
-    QWidget *tvl1_pane = ui->flowStackedWidget->widget(2);
-    if (flow_method == "V3D") {
-        ui->opticalFlowAlgo->setCurrentIndex(0);
-        ui->flowStackedWidget->setCurrentIndex(0);
-        ui->flowStackedWidget->removeWidget(farneback_pane);
-        ui->flowStackedWidget->removeWidget(tvl1_pane);
-    } else {
-        int algo = settings.value("preferences/preferredOpenCVAlgo", 0).toInt();
-        ui->opticalFlowAlgo->setCurrentIndex(algo);
-        ui->flowStackedWidget->setCurrentIndex(algo+1);
-        ui->flowStackedWidget->removeWidget(flowbuilder_pane);
-    }
-    connect(ui->clearflow, SIGNAL(clicked()), this, SLOT(slotClearFlowCache()));
     // Motion blur
     ui->maxSamples->setValue(m_project->motionBlur()->maxSamples());
     ui->slowmoSamples->setValue(m_project->motionBlur()->slowmoSamples());
     m_blurGroup = new QButtonGroup(this);
-    m_blurGroup->addButton(ui->radioBlurConvolution);
     m_blurGroup->addButton(ui->radioBlurStacking);
     m_blurGroup->addButton(ui->radioBlurNearest);
-    if (m_project->preferences()->renderMotionblurType() == MotionblurType_Convolving) {
-        ui->radioBlurConvolution->setChecked(true);
-    } else if (m_project->preferences()->renderMotionblurType() == MotionblurType_Stacking) {
+    if (m_project->preferences()->renderMotionblurType() == MotionblurType_Stacking) {
         ui->radioBlurStacking->setChecked(true);
     } else {
         ui->radioBlurNearest->setChecked(true);
@@ -123,7 +90,24 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->imagesOutputDir->setText(m_project->preferences()->imagesOutputDir());
     ui->imagesFilenamePattern->setText(m_project->preferences()->imagesFilenamePattern());
     ui->videoOutputFile->setText(m_project->preferences()->videoFilename());
-    ui->vcodec->setText(m_project->preferences()->videoCodec());
+    for (MediaSink_sV::Preset preset : MediaSink_sV::presets()) {
+        ui->vcodec->addItem(MediaSink_sV::presetName(preset), MediaSink_sV::presetId(preset));
+    }
+    ui->vcodec->setCurrentIndex(ui->vcodec->findData(
+                                    MediaSink_sV::presetId(MediaSink_sV::presetFromId(m_project->preferences()->videoCodec()))));
+    ui->codecOptions->setText(m_project->preferences()->videoCodecOptions());
+
+    m_skipExisting = new QCheckBox(tr("Skip existing frames"), ui->groupImages);
+    m_skipExisting->setToolTip(tr("Do not render frames whose image file already exists, e.g. to "
+                                  "continue an interrupted render. Delete the files to render them again."));
+    m_skipExisting->setChecked(m_project->preferences()->imagesSkipExisting());
+    ui->groupImages->layout()->addWidget(m_skipExisting);
+    m_sixteenBit = new QCheckBox(tr("16 bit per channel (PNG and TIFF)"), ui->groupImages);
+    m_sixteenBit->setToolTip(tr("Keeps the precision of 10-bit sources and of interpolated frames "
+                                "(no banding in gradients); the files are about twice as large. "
+                                "Only PNG and TIFF; other formats are written with 8 bit."));
+    m_sixteenBit->setChecked(m_project->preferences()->imagesSixteenBit());
+    ui->groupImages->layout()->addWidget(m_sixteenBit);
 
     // FPS
     QString fps = QVariant(m_project->preferences()->renderFPS().fps()).toString();
@@ -138,19 +122,68 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->cbSize->setCurrentIndex(ui->cbSize->findData(QVariant(m_project->preferences()->renderFrameSize())));
 
     // Interpolation type
-    ui->cbInterpolation->addItem(toString(InterpolationType_Forward), QVariant(InterpolationType_Forward));
-    ui->cbInterpolation->addItem(toString(InterpolationType_ForwardNew), QVariant(InterpolationType_ForwardNew));
-    ui->cbInterpolation->addItem(toString(InterpolationType_Twoway), QVariant(InterpolationType_Twoway));
-    ui->cbInterpolation->addItem(toString(InterpolationType_TwowayNew), QVariant(InterpolationType_TwowayNew));
-    ui->cbInterpolation->addItem(toString(InterpolationType_Bezier), QVariant(InterpolationType_Bezier));
-    ui->cbInterpolation->addItem(toString(InterpolationType_None), QVariant(InterpolationType_None));
-    ui->cbInterpolation->addItem(toString(InterpolationType_Nearest), QVariant(InterpolationType_Nearest));
+    for (InterpolationType type : { InterpolationType_Fast, InterpolationType_Blend, InterpolationType_Nearest }) {
+        ui->cbInterpolation->addItem(toString(type), QVariant(type));
+    }
     if (ui->cbInterpolation->findData(QVariant(m_project->preferences()->renderInterpolationType())) >= 0) {
         ui->cbInterpolation->setCurrentIndex(ui->cbInterpolation->findData(QVariant(m_project->preferences()->renderInterpolationType())));
     }
 
-    connect(m_targetGroup, SIGNAL(buttonClicked(int)), this, SLOT(slotUpdateRenderTarget()));
-    connect(m_sectionGroup, SIGNAL(buttonClicked(int)), this, SLOT(slotSectionModeChanged()));
+    // Every option explains what it does and when to change it (spec 003, B13)
+    ui->radioFullProject->setToolTip(tr("Render the whole curve."));
+    ui->radioTagSection->setToolTip(tr("Render from one output tag to another. Add tags with t t on the canvas."));
+    ui->radioSection->setToolTip(tr("Render from one output time to another: seconds (12.5), "
+                                     "f:<frame>, p:<percent>%, :start or :end."));
+    ui->cbFps->setToolTip(tr("Frame rate of the rendered video: the rate it will be played at, usually 25 or 30. "
+                             "Default: the source rate, or 30 fps for sources above 60 fps."));
+    ui->cbSize->setItemText(0, tr("Original size (recommended)"));
+    ui->cbSize->setItemText(1, tr("Small (quick test)"));
+    ui->cbSize->setToolTip(tr("Small renders at the size of the preview frames, which is much faster; "
+                              "use it to check a curve before the final render."));
+    {
+        QString fast = ui->cbInterpolation->itemText(0);
+        fast = fast.endsWith(")") ? fast.chopped(1) + tr(", recommended)") : fast + tr(" (recommended)");
+        ui->cbInterpolation->setItemText(0, fast);
+    }
+    ui->cbInterpolation->setToolTip(tr("How frames between two source frames are made; see the text below."));
+
+    ui->label_9->setText(tr("Motion blur is added only to segments that have a shutter (right-click a segment "
+                            "on the canvas → Set/edit shutter function). It makes fast motion look smooth when the "
+                            "video plays faster than it was filmed."));
+    ui->radioBlurStacking->setText(tr("Stacking (recommended): averages interpolated frames within the shutter time"));
+    ui->radioBlurNearest->setText(tr("Nearest: no blur, the nearest source frame (quick test renders)"));
+    ui->maxSamples->setToolTip(tr("Frames averaged per output frame when the video is sped up. More samples: smoother "
+                                  "blur, slower rendering. Default 64; for 200 fps footage 8 to 16 are enough."));
+    ui->slowmoSamples->setToolTip(tr("Frames averaged per output frame in slow motion (below 50 % speed). "
+                                     "Default 16."));
+    ui->label_6->setToolTip(ui->maxSamples->toolTip());
+    ui->label_8->setToolTip(ui->slowmoSamples->toolTip());
+    {
+        auto *samplesNote = new QLabel(tr("More samples give smoother blur and take longer (each sample is an "
+                                          "interpolated frame)."), ui->groupBox_2);
+        samplesNote->setWordWrap(true);
+        auto *layout = qobject_cast<QBoxLayout*>(ui->groupBox_2->layout());
+        if (layout != nullptr) {
+            layout->insertWidget(layout->indexOf(ui->radioBlurNearest), samplesNote);
+        }
+    }
+
+    ui->radioVideo->setToolTip(tr("One video file (recommended)."));
+    ui->radioImages->setToolTip(tr("One image file per frame, e.g. for editing in other programs."));
+    ui->vcodec->setToolTip(tr("H.264 plays everywhere. HEVC makes smaller files. HEVC 10 bit and ProRes keep "
+                              "the precision of 10-bit sources; ProRes is for editing. FFV1 is lossless (8 bit)."));
+    ui->imagesFilenamePattern->setToolTip(tr("The extension selects the format: .png (lossless, 8 or 16 bit), "
+                                             ".tif (8 or 16 bit), .jpg (small, 8 bit)."));
+    ui->bSave->setToolTip(tr("Keep these settings in the project without rendering. "
+                             "Save the project (Ctrl+S) to write them to the project file."));
+    ui->bAbort->setToolTip(tr("Close without rendering; changes to the settings are discarded."));
+    ui->bOk->setToolTip(tr("Render with these settings; they are kept in the project."));
+    connect(ui->imagesFilenamePattern, &QLineEdit::textChanged, this, &RenderingDialog::slotUpdateSixteenBit);
+    slotUpdateSixteenBit();
+    wrapToolTips(this);
+
+    connect(m_targetGroup, SIGNAL(idClicked(int)), this, SLOT(slotUpdateRenderTarget()));
+    connect(m_sectionGroup, SIGNAL(idClicked(int)), this, SLOT(slotSectionModeChanged()));
     connect(ui->timeStart, SIGNAL(textChanged(QString)), this, SLOT(slotValidate()));
     connect(ui->timeEnd, SIGNAL(textChanged(QString)), this, SLOT(slotValidate()));
 
@@ -168,6 +201,8 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     connect(ui->videoOutputFile, SIGNAL(textChanged(QString)), this, SLOT(slotValidate()));
     connect(ui->bImagesBrowseDir, SIGNAL(clicked()), this, SLOT(slotBrowseImagesDir()));
     connect(ui->bBrowseVideoOutputFile, SIGNAL(clicked()), this, SLOT(slotBrowseVideoFile()));
+    connect(ui->vcodec, &QComboBox::currentIndexChanged, this, &RenderingDialog::slotCodecChanged);
+    connect(ui->codecOptions, &QLineEdit::textChanged, this, &RenderingDialog::slotValidate);
 
     // Restore rendering start/end
     int index = ui->cbStartTag->findText(m_project->preferences()->renderStartTag());
@@ -188,10 +223,6 @@ RenderingDialog::RenderingDialog(Project_sV *project, QWidget *parent) :
     ui->timeStart->setPlaceholderText(QVariant(m_project->nodes()->startTime()).toString());
     ui->timeEnd->setPlaceholderText(QVariant(m_project->nodes()->endTime()).toString());
 
-#ifndef USE_QTKIT
-     ui->use_qt->setChecked(false);
-     ui->use_qt->setEnabled(false);
-#endif
 
     slotUpdateRenderTarget();
     slotSectionModeChanged();
@@ -212,134 +243,53 @@ RenderTask_sV* RenderingDialog::buildTask()
 
     ProjectPreferences_sV *prefs = m_project->preferences();
 
-    const QString imagesOutputDir = ui->imagesOutputDir->text();
-    const QString imagesFilenamePattern = ui->imagesFilenamePattern->text();
+    // Same settings → same task as `slowmoVideo render <project>`
+    RenderTask_sV *task = nullptr;
+    try {
+        task = RenderTask_sV::fromProjectPreferences(m_project);
+    } catch (Error_sV &err) {
+        QMessageBox::warning(this, tr("Cannot render"), err.message());
+        return nullptr;
+    }
 
-    RenderTask_sV *task = new RenderTask_sV(m_project);
-    task->renderPreferences().setFps(prefs->renderFPS());
-    task->renderPreferences().size = prefs->renderFrameSize();
-    task->renderPreferences().interpolation = prefs->renderInterpolationType();
-    task->renderPreferences().motionblur = prefs->renderMotionblurType();
+    if (prefs->renderTarget() == "video" && QFile::exists(prefs->videoFilename())) {
+        // An interrupted render into this file can be continued (spec 003 B15)
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const RenderRecord_sV::Resume resume = RenderRecord_sV::resumeState(task);
+        QApplication::restoreOverrideCursor();
 
-
-    if (ui->radioImages->isChecked()) {
-        ImagesRenderTarget_sV *renderTarget = new ImagesRenderTarget_sV(task);
-        renderTarget->setFilenamePattern(imagesFilenamePattern);
-        renderTarget->setTargetDir(imagesOutputDir);
-        task->setRenderTarget(renderTarget);
-    } else if (ui->radioVideo->isChecked()) {
-#ifdef USE_FFMPEG
-#if 0
-        newVideoRenderTarget *renderTarget = new newVideoRenderTarget(task);
-#else
-        exportVideoRenderTarget *renderTarget = new exportVideoRenderTarget(task);
-#endif
-        const bool use_qt = ui->use_qt->isChecked();
-        if (!use_qt) {
-            qDebug() << "using classical FFMPEG";
-            renderTarget->setQT(0);
-        }
-#else
-#warning "should not use this"
-        VideoRenderTarget_sV *renderTarget = new VideoRenderTarget_sV(task);
-#endif
-        // check if file exist
-        QFile filetest(ui->videoOutputFile->text());
-        if (filetest.exists()) {
-            int r = QMessageBox::warning(this, tr("slowmoUI"),
-                tr("The file already exist.\n"
-                "Do you want to overwrite it ?"),
-                QMessageBox::Yes | QMessageBox::No);
-            if (r == QMessageBox::Yes) {
-            filetest.remove();
-            } else {
-            //TODO:  maybe should delete task ?
-            return 0;
+        QMessageBox box(QMessageBox::Question, tr("slowmoVideo"), QString(), QMessageBox::NoButton, this);
+        QPushButton *continueButton = nullptr;
+        QPushButton *againButton;
+        if (resume.possible) {
+            box.setText(tr("The file %1 is from an earlier render that did not finish.")
+                        .arg(QDir::toNativeSeparators(prefs->videoFilename())));
+            box.setInformativeText(tr("Frames 1–%1 of %2 are done and can be kept.")
+                                   .arg(resume.framesDone).arg(resume.framesTotal));
+            continueButton = box.addButton(tr("Continue the earlier render"), QMessageBox::AcceptRole);
+            againButton = box.addButton(tr("Start again"), QMessageBox::DestructiveRole);
+        } else {
+            box.setIcon(QMessageBox::Warning);
+            box.setText(tr("The file %1 already exists.\nDo you want to overwrite it?")
+                        .arg(QDir::toNativeSeparators(prefs->videoFilename())));
+            if (!resume.reason.isEmpty()) {
+                box.setInformativeText(resume.reason);
             }
+            againButton = box.addButton(tr("Overwrite"), QMessageBox::DestructiveRole);
         }
-        renderTarget->setTargetFile(ui->videoOutputFile->text());
-        renderTarget->setVcodec(ui->vcodec->text());
-        task->setRenderTarget(renderTarget);
-    } else {
-        qDebug() << "Render target is neither images nor video. Not implemented?";
-        Q_ASSERT(false);
-    }
-
-    if (ui->radioTagSection->isChecked()) {
-        bool b;
-        qreal start = ui->cbStartTag->itemData(ui->cbStartTag->currentIndex()).toFloat(&b);
-        Q_ASSERT(b);
-        qreal end = ui->cbEndTag->itemData(ui->cbEndTag->currentIndex()).toFloat(&b);
-        Q_ASSERT(b);
-        qDebug() << QString("Rendering tag section from %1 (%2) to %3 (%4)")
-                    .arg(ui->cbStartTag->currentText())
-                    .arg(start).arg(ui->cbEndTag->currentText()).arg(end);
-        Q_ASSERT(start <= end);
-        task->setTimeRange(start, end);
-    } else if (ui->radioSection->isChecked()) {
-        qDebug() << QString("Rendering time section from %1 to %3")
-                    .arg(ui->cbStartTag->currentText())
-                    .arg(ui->cbEndTag->currentText());
-        task->setTimeRange(ui->timeStart->text(), ui->timeEnd->text());
-    }
-
-    QString mode;
-    if (ui->radioFullProject->isChecked()) {
-        mode = "full";
-    } else if (ui->radioSection->isChecked()) {
-        mode = "time";
-        m_project->preferences()->renderStartTime() = ui->timeStart->text();
-        m_project->preferences()->renderEndTime() = ui->timeEnd->text();
-    } else if (ui->radioTagSection->isChecked()) {
-        mode = "tags";
-        m_project->preferences()->renderStartTag() = ui->cbStartTag->currentText();
-        m_project->preferences()->renderEndTag() = ui->cbEndTag->currentText();
-    } else {
-        qDebug() << "No section mode selected?";
-        Q_ASSERT(false);
-    }
-
-    // set optical flow parameters
-    QSettings settings;
-    QString flow_method = settings.value("preferences/flowMethod", "OpenCV-CPU").toString();
-    if (flow_method == "V3D") {
-        AbstractFlowSource_sV *flow_algo = m_project->flowSource();
-        flow_algo->setLambda(prefs->flowV3DLambda());
-    }
-    else if (flow_method == "OpenCV-CPU" || flow_method == "OpenCV-OCL") {
-        int algo_index = ui->opticalFlowAlgo->currentIndex();
-        qDebug() << "algo index is " << algo_index;
-        FlowSourceOpenCV_sV *flow_algo = (FlowSourceOpenCV_sV *)m_project->flowSource();
-
-        switch (algo_index) {
-            case 0:
-                flow_algo->setupOpticalFlow(
-                    ui->FarnLevels->value(),
-                    ui->FarnWin->value(),
-                    ui->FarnPoly->value(),
-                    ui->FarnPyr->value(),
-                    ui->FarnPolyN->value()
-                );
-                break;
-
-            case 1:
-                flow_algo->setupTVL1(
-                    ui->TVLtau->value(),
-                    ui->TVLlambda->value(),
-                    ui->TVLnscales->value(),
-                    ui->TVLwarps->value(),
-                    ui->TVLiterations->value(),
-                    ui->TVLepsilon->value()
-                );
-                break;
-
-            default:
-                qDebug() << "no algo defined";
+        box.addButton(QMessageBox::Cancel);
+        box.setDefaultButton(continueButton != nullptr ? continueButton : againButton);
+        box.exec();
+        if (continueButton != nullptr && box.clickedButton() == continueButton) {
+            task->setResume(resume.framesDone);
+        } else if (box.clickedButton() == againButton) {
+            QFile::remove(prefs->videoFilename());
+        } else {
+            delete task;
+            return nullptr;
         }
     }
-    else {
-        throw Error_sV("Unsupported Flow method");
-    }
+
     return task;
 }
 
@@ -353,7 +303,7 @@ void RenderingDialog::fillTagLists()
             list << m_project->tags()->at(i);
         }
     }
-    qSort(list);
+    std::sort(list.begin(), list.end());
     ui->cbStartTag->addItem(tr("<Start>"), QVariant(m_project->nodes()->startTime()));
     for (int i = 0; i < list.size(); i++) {
         ui->cbStartTag->addItem(list.at(i).description(), QVariant(list.at(i).time()));
@@ -372,15 +322,10 @@ void RenderingDialog::slotSaveSettings()
     const QString imagesFilenamePattern = ui->imagesFilenamePattern->text();
     const float fps = ui->cbFps->currentText().toFloat();
 
-    const bool use_qt = ui->use_qt->isChecked();
-
     m_project->motionBlur()->setMaxSamples(ui->maxSamples->value());
     m_project->motionBlur()->setSlowmoSamples(ui->slowmoSamples->value());
-    m_project->preferences()->flowV3DLambda() = ui->lambda->value();
 
-    if (ui->radioBlurConvolution->isChecked()) {
-        m_project->preferences()->renderMotionblurType() = MotionblurType_Convolving;
-    } else if (ui->radioBlurStacking->isChecked()) {
+    if (ui->radioBlurStacking->isChecked()) {
         m_project->preferences()->renderMotionblurType() = MotionblurType_Stacking;
     } else {
         m_project->preferences()->renderMotionblurType() = MotionblurType_Nearest;
@@ -404,13 +349,15 @@ void RenderingDialog::slotSaveSettings()
     m_project->preferences()->renderSectionMode() = mode;
     m_project->preferences()->imagesOutputDir() = imagesOutputDir;
     m_project->preferences()->imagesFilenamePattern() = imagesFilenamePattern;
+    m_project->preferences()->imagesSkipExisting() = m_skipExisting->isChecked();
+    m_project->preferences()->imagesSixteenBit() = m_sixteenBit->isChecked();
     m_project->preferences()->videoFilename() = ui->videoOutputFile->text();
-    m_project->preferences()->videoCodec() = ui->vcodec->text();
+    m_project->preferences()->videoCodec() = ui->vcodec->currentData().toString();
+    m_project->preferences()->videoCodecOptions() = ui->codecOptions->text().trimmed();
     m_project->preferences()->renderInterpolationType() = interpolation;
     m_project->preferences()->renderFrameSize() = size;
     m_project->preferences()->renderFPS() = fps;
     m_project->preferences()->renderTarget() = ui->radioImages->isChecked() ? "images" : "video";
-    m_project->preferences()->renderFormat() = use_qt;
 
     accept();
 }
@@ -444,11 +391,26 @@ bool RenderingDialog::slotValidate()
             ui->imagesOutputDir->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
         }
     } else if (ui->radioVideo->isChecked()) {
-        if (ui->videoOutputFile->text().length() > 0) {
+        const MediaSink_sV::Preset preset = MediaSink_sV::presetFromId(ui->vcodec->currentData().toString());
+        const QString file = ui->videoOutputFile->text();
+        if (file.length() > 0 && MediaSink_sV::fitsContainer(preset, file)) {
             ui->videoOutputFile->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colOk.name()));
+            ui->videoOutputFile->setToolTip(QString());
         } else {
             ok = false;
             ui->videoOutputFile->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
+            ui->videoOutputFile->setToolTip(file.isEmpty() ? QString()
+                                            : tr("This file type cannot hold %1 video; use .%2.")
+                                              .arg(MediaSink_sV::presetName(preset), MediaSink_sV::defaultExtension(preset)));
+        }
+        try {
+            MediaSink_sV::parseOptions(ui->codecOptions->text());
+            ui->codecOptions->setStyleSheet(QString());
+            ui->codecOptions->setToolTip(tr("Encoder options on top of the preset, as key=value:key=value, e.g. crf=16:preset=slow"));
+        } catch (Error_sV &err) {
+            ok = false;
+            ui->codecOptions->setStyleSheet(QString("QLineEdit { background-color: %1; }").arg(Colours_sV::colBad.name()));
+            ui->codecOptions->setToolTip(err.message());
         }
     } else {
         Q_ASSERT(false);
@@ -518,10 +480,26 @@ void RenderingDialog::slotBrowseImagesDir()
     dialog.setAcceptMode(QFileDialog::AcceptOpen);
     dialog.setFileMode(QFileDialog::Directory);
     dialog.setOption(QFileDialog::ShowDirsOnly, true);
-    dialog.setDirectory(ui->imagesOutputDir->text());
+    // Open in the current output folder, or the nearest one that exists
+    QDir dir(ui->imagesOutputDir->text());
+    while (!dir.exists() && dir.cdUp()) {}
+    dialog.setDirectory(dir.absolutePath());
     if (dialog.exec() == QDialog::Accepted) {
         ui->imagesOutputDir->setText(dialog.selectedFiles().at(0));
     }
+}
+
+void RenderingDialog::slotCodecChanged()
+{
+    // Give the output file an extension whose container holds the codec
+    const MediaSink_sV::Preset preset = MediaSink_sV::presetFromId(ui->vcodec->currentData().toString());
+    const QString file = ui->videoOutputFile->text();
+    if (!file.isEmpty() && !MediaSink_sV::fitsContainer(preset, file)) {
+        const QFileInfo info(file);
+        const QString base = info.suffix().isEmpty() ? file : file.left(file.length() - info.suffix().length() - 1);
+        ui->videoOutputFile->setText(base + "." + MediaSink_sV::defaultExtension(preset));
+    }
+    slotValidate();
 }
 
 void RenderingDialog::slotBrowseVideoFile()
@@ -529,7 +507,10 @@ void RenderingDialog::slotBrowseVideoFile()
     QFileDialog dialog(this, tr("Output video file"));
     dialog.setAcceptMode(QFileDialog::AcceptSave);
     dialog.setFileMode(QFileDialog::AnyFile);
-    dialog.setDirectory(QFileInfo(ui->videoOutputFile->text()).absolutePath());
+    // Open in the folder of the current output file, with its name selected
+    const QFileInfo current(ui->videoOutputFile->text());
+    dialog.setDirectory(current.absolutePath());
+    dialog.selectFile(current.fileName());
     if (dialog.exec() == QDialog::Accepted) {
         ui->videoOutputFile->setText(dialog.selectedFiles().at(0));
     }
@@ -568,9 +549,13 @@ void MainWindow::comboBox_Activated()
 }
 #endif
 
-void RenderingDialog::slotClearFlowCache() {
-    m_project->flowSource()->clearFlowCache();
+
+
+
+
+
+void RenderingDialog::slotUpdateSixteenBit()
+{
+    // Only PNG and TIFF can hold 16 bit (F40)
+    m_sixteenBit->setEnabled(ImagesRenderTarget_sV::supportsSixteenBit(ui->imagesFilenamePattern->text()));
 }
-
-
-

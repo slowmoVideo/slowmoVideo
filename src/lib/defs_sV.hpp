@@ -13,11 +13,7 @@ the Free Software Foundation, either version 3 of the License, or
 
 #include "macros_sV.h"
 
-#if defined(WINDOWS) && !defined(MXE)
-typedef __int64 int64_t;
-#else
-#include <inttypes.h>
-#endif
+#include <cinttypes>
 
 #include <QtCore/QDebug>
 #include <QtCore/QString>
@@ -52,10 +48,8 @@ namespace Version_sV {
     static QString platform(
 #if defined LINUX
             "Linux"
-#elif defined OSX
-            "OSX"
-#elif defined WINDOWS
-            "Windows"
+#else
+            "Unknown"
 #endif
             );
 }
@@ -64,12 +58,10 @@ enum FlowDirection { FlowDirection_Forward, FlowDirection_Backward };
 enum FrameSize { FrameSize_Orig = 1, FrameSize_Small = 2 };
 enum CurveType { CurveType_Linear = 1, CurveType_Bezier = 2 };
 enum TagAxis { TagAxis_Source = 1, TagAxis_Output = 2 };
-enum InterpolationType { InterpolationType_Forward = 0, InterpolationType_ForwardNew = 1,
-                         InterpolationType_Twoway = 10, InterpolationType_TwowayNew = 11,
-                         InterpolationType_Bezier = 20 , InterpolationType_None = 30 , 
-                        InterpolationType_Nearest = 40 };
-enum MotionblurType { MotionblurType_Stacking = 0, MotionblurType_Convolving = 10,
-                      MotionblurType_Nearest = 20 };
+/// Interpolation modes (spec 006, 6a). Project files store the names (interpolationName()).
+enum InterpolationType { InterpolationType_Fast = 1, InterpolationType_Blend = 2, InterpolationType_Nearest = 3 };
+/// Motion blur. Convolution (10 up to project version 2.9) was removed in spec 006, 6b; it reads as stacking.
+enum MotionblurType { MotionblurType_Stacking = 0, MotionblurType_Nearest = 20 };
 
 /// Default colours used in slowmoVideo (e.g. in the user interface)
 namespace Colours_sV {
@@ -134,6 +126,15 @@ QString toString(const CurveType &curveType);
 QString toString(const QPointF &p);
 QString toString(const TagAxis &axis);
 QString toString(const InterpolationType &interpolation);
+/// Name in project files and on the command line: fast, blend, nearest
+QString interpolationName(InterpolationType interpolation);
+/// Mode for a name of interpolationName(); \c ok is false for unknown names
+InterpolationType interpolationFromName(const QString &name, bool *ok = nullptr);
+/**
+  Mode for the numbers stored by slowmoVideo up to project version 2.8: every optical flow
+  mode (forward, two-way, Bézier: 0, 1, 10, 11, 20) → Fast, none (30) → Blend, nearest (40) → Nearest
+  */
+InterpolationType interpolationFromLegacy(int type);
 QString toString(const MotionblurType &interpolation);
 
 inline QDebug operator<<(QDebug qd, const FlowDirection &direction) {

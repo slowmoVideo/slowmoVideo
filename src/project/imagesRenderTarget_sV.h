@@ -22,19 +22,31 @@ class ImagesRenderTarget_sV : public AbstractRenderTarget_sV
 public:
     ImagesRenderTarget_sV(RenderTask_sV *parentRenderTask);
 
-    virtual void openRenderTarget() noexcept(false) {} ;
+    /// Throws an error if the target directory cannot be created or written to.
+    virtual void openRenderTarget() noexcept(false);
     virtual void closeRenderTarget() noexcept(false) {} ;
 
 
     void setTargetDir(const QDir dir);
     bool setFilenamePattern(const QString pattern);
+    /// Do not render frames whose image file already exists (#47)
+    void setSkipExisting(bool skip) { m_skipExisting = skip; }
+    bool skipFrame(const int frameNumber) const override;
+    /// Write PNG and TIFF files with 16 bit per channel (other formats are 8 bit; spec 006, 6c)
+    void setSixteenBit(bool sixteenBit) { m_sixteenBit = sixteenBit; }
+    /// True if files named like \c pattern can be written with 16 bit per channel
+    static bool supportsSixteenBit(const QString &pattern);
 
 public slots:
-    void slotConsumeFrame(const QImage &image, const int frameNumber);
+    void slotConsumeFrame(const cv::Mat &image, const int frameNumber) override;
 
 private:
     QDir m_targetDir;
     QString m_filenamePattern;
+    bool m_skipExisting;
+    bool m_sixteenBit = false;
+
+    QString framePath(const int frameNumber) const;
 };
 
 #endif // IMAGESRENDERTARGET_SV_H

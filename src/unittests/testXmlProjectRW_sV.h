@@ -16,11 +16,13 @@ private slots:
     void initTestCase();
     void cleanupTestCase();
     void slotTestHandles();
+    void slotTestSnapSetting();
+    void slotTestPrecision();
+    void slotTestInvalidFps();
     void init();
     void cleanup();
 
 private:
-    QCoreApplication *app;
     Project_sV *m_project;
 
 };

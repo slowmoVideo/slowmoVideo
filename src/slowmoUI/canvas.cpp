@@ -15,6 +15,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include "mainwindow.h"
 #include "tagAddDialog.h"
 #include "shutterFunctionDialog.h"
+#include "project/segment_sV.h"
 #include "project/shutterFunction_sV.h"
 #include "project/shutterFunctionList_sV.h"
 #include "lib/bezierTools_sV.h"
@@ -99,6 +100,8 @@ Canvas::Canvas(Project_sV *project, QWidget *parent) :
     m_states.prevMousePos = QPoint(0,0);
     m_states.contextmenuMouseTime = QPointF(0,0);
     m_states.initialContextObject = nullptr;
+    m_states.reset();
+    connect(m_project, &Project_sV::curveRestored, this, &Canvas::slotCurveRestored);
 
     Q_ASSERT(m_secResX > 0);
     Q_ASSERT(m_secResY > 0);
@@ -117,7 +120,7 @@ Canvas::Canvas(Project_sV *project, QWidget *parent) :
 
     m_curveTypeMapper = new QSignalMapper(this);
     m_aLinear = new QAction(tr("&Linear curve"), this);
-    m_aBezier = new QAction(trUtf8("&Bézier curve"), this);
+    m_aBezier = new QAction(tr("&Bézier curve"), this);
     m_curveTypeMapper->setMapping(m_aLinear, CurveType_Linear);
     m_curveTypeMapper->setMapping(m_aBezier, CurveType_Bezier);
 
@@ -128,7 +131,7 @@ Canvas::Canvas(Project_sV *project, QWidget *parent) :
     double arr[] = {1, .5, 0, -.5, -1};
 #define N_SPEEDS 5
     for (int i = 0; i < N_SPEEDS; i++) {
-        m_aSpeeds.push_back(new QAction(trUtf8("Set speed to %1×").arg(arr[i], 0, 'f', 1), this));
+        m_aSpeeds.push_back(new QAction(tr("Set speed to %1×").arg(arr[i], 0, 'f', 1), this));
         m_speedsMapper->setMapping(m_aSpeeds.back(), QString("%1").arg(arr[i],0,'f',1));
     }
 
@@ -144,15 +147,15 @@ Canvas::Canvas(Project_sV *project, QWidget *parent) :
     connect(m_aDeleteTag, SIGNAL(triggered()), m_hackMapper, SLOT(map()));
     connect(m_aRenameTag, SIGNAL(triggered()), m_hackMapper, SLOT(map()));
     connect(m_aSetTagTime, SIGNAL(triggered()), m_hackMapper, SLOT(map()));
-    connect(m_hackMapper, SIGNAL(mapped(QObject*)), this, SLOT(slotRunAction(QObject*)));
+    connect(m_hackMapper, SIGNAL(mappedObject(QObject*)), this, SLOT(slotRunAction(QObject*)));
     connect(m_aLinear, SIGNAL(triggered()), m_curveTypeMapper, SLOT(map()));
     connect(m_aBezier, SIGNAL(triggered()), m_curveTypeMapper, SLOT(map()));
-    connect(m_curveTypeMapper, SIGNAL(mapped(int)), this, SLOT(slotChangeCurveType(int)));
+    connect(m_curveTypeMapper, SIGNAL(mappedInt(int)), this, SLOT(slotChangeCurveType(int)));
     connect(m_aResetLeftHandle, SIGNAL(triggered()), m_handleMapper, SLOT(map()));
     connect(m_aResetRightHandle, SIGNAL(triggered()), m_handleMapper, SLOT(map()));
-    connect(m_handleMapper, SIGNAL(mapped(QString)), this, SLOT(slotResetHandle(QString)));
+    connect(m_handleMapper, SIGNAL(mappedString(QString)), this, SLOT(slotResetHandle(QString)));
     connect(m_aCustomSpeed, SIGNAL(triggered()), this, SLOT(slotSetSpeed()));
-    connect(m_speedsMapper, SIGNAL(mapped(QString)), this, SLOT(slotSetSpeed(QString)));
+    connect(m_speedsMapper, SIGNAL(mappedString(QString)), this, SLOT(slotSetSpeed(QString)));
     connect(m_aShutterFunction, SIGNAL(triggered()), this, SLOT(slotSetShutterFunction()));
     for (auto it = m_aSpeeds.begin(); it != m_aSpeeds.end(); ++it) {
         connect(*it, SIGNAL(triggered()), m_speedsMapper, SLOT(map()));
@@ -188,6 +191,8 @@ void Canvas::load(Project_sV *project)
     }
 
     m_project = project;
+    m_states.reset();
+    connect(m_project, &Project_sV::curveRestored, this, &Canvas::slotCurveRestored);
     m_t0 = m_project->preferences()->viewport_t0();
     m_secResX = m_project->preferences()->viewport_secRes().x();
     m_secResY = m_project->preferences()->viewport_secRes().y();
@@ -295,11 +300,6 @@ void Canvas::paintEvent(QPaintEvent *)
     QList<NodeList_sV::PointerWithDistance> nearObjects = m_nodes->objectsNear(
                 convertCanvasToTime(m_states.prevMousePos).toQPointF(),
                 delta(SELECT_RADIUS));
-    if (m_states.prevModifiers.testFlag(Qt::ShiftModifier)) {
-        while (nearObjects.size() > 0 && nearObjects.at(0).type == NodeList_sV::PointerWithDistance::Node) {
-            nearObjects.removeFirst();
-        }
-    }
 
     bool drawLine;
     // x grid
@@ -388,24 +388,26 @@ void Canvas::paintEvent(QPaintEvent *)
     {
         Node_sV node; QString timeText ;
 
+        // Axis ends in seconds (frames are labelled with "f", seconds with "s")
+
         // yMax
         node = convertCanvasToTime(QPoint(m_distLeft, m_distTop));
-        timeText = QString("f %1").arg(node.y(), 0, 'f', 1);
+        timeText = tr("%1 s").arg(node.y(), 0, 'f', 1);
         davinci.drawText(leftDrawingRect(m_distTop), Qt::AlignRight, timeText);
 
         // yMin
         node = convertCanvasToTime(QPoint(m_distLeft, height()-1 - m_distBottom));
-        timeText = QString("f %1").arg(node.y(), 0, 'f', 1);
+        timeText = tr("%1 s").arg(node.y(), 0, 'f', 1);
         davinci.drawText(leftDrawingRect(height()-m_distBottom-8), Qt::AlignRight, timeText);
 
         // xMin
         node = convertCanvasToTime(QPoint(m_distLeft, height()-1 - m_distBottom));
-        timeText = QString("f %1").arg(node.x(), 0, 'f', 1);
+        timeText = tr("%1 s").arg(node.x(), 0, 'f', 1);
         davinci.drawText(bottomDrawingRect(m_distLeft+8), Qt::AlignRight, timeText);
 
         // xMax
         node = convertCanvasToTime(QPoint(width()-1 - m_distRight, height()-1 - m_distBottom));
-        timeText = QString("f %1").arg(node.x(), 0, 'f', 1);
+        timeText = tr("%1 s").arg(node.x(), 0, 'f', 1);
         davinci.drawText(bottomDrawingRect(width()-1-m_distRight), Qt::AlignRight, timeText);
 
 
@@ -565,6 +567,29 @@ void Canvas::paintEvent(QPaintEvent *)
         prev = &m_nodes->at(i);
     }
 
+    // Playhead (spec 003 B14)
+    if (m_playhead >= 0) {
+        const int x = convertTimeToCanvas(Node_sV(m_playhead, m_t0.y())).x();
+        if (x >= m_distLeft && x < width() - m_distRight) {
+            const QColor playheadCol(255, 90, 40);
+            davinci.setPen(QPen(playheadCol, 1));
+            davinci.drawLine(x, m_distTop, x, height()-1 - m_distBottom);
+            const int y = height()-1 - m_distBottom;
+            QPolygon marker;
+            marker << QPoint(x-6, y+12) << QPoint(x+6, y+12) << QPoint(x, y);
+            davinci.setBrush(playheadCol);
+            davinci.drawPolygon(marker);
+            davinci.setBrush(Qt::NoBrush);
+        }
+    }
+
+    // Speeds of both segments next to a dragged node (#1)
+    if (m_mode == ToolMode_Select && m_states.nodesMoved && !m_states.moveAborted
+            && m_states.initialButtons.testFlag(Qt::LeftButton)
+            && dynamic_cast<const Node_sV*>(m_states.initialContextObject) != nullptr) {
+        drawDragSpeeds(davinci, static_cast<const Node_sV*>(m_states.initialContextObject));
+    }
+
     if (m_showHelp) {
         MainWindow *mw;
         if ((mw = dynamic_cast<MainWindow*>(parentWidget())) != NULL) {
@@ -586,11 +611,11 @@ void Canvas::drawModes(QPainter &davinci, int t, int r)
     dR += w;
 
     davinci.setOpacity(.5 + ((m_mode == ToolMode_Select) ? .5 : 0));
-    davinci.drawImage(r - dR, t, QImage(":icons/iconSel.png").scaled(16, 16));
+    davinci.drawImage(r - dR, t, QImage(":/icons/iconSel.png").scaled(16, 16));
     dR += d+w;
 
     davinci.setOpacity(.5 + ((m_mode == ToolMode_Move) ? .5 : 0));
-    davinci.drawImage(r - dR, t, QImage(":icons/iconMov.png").scaled(16, 16));
+    davinci.drawImage(r - dR, t, QImage(":/icons/iconMov.png").scaled(16, 16));
 
     davinci.setOpacity(opacity);
 }
@@ -608,9 +633,33 @@ void Canvas::mousePressEvent(QMouseEvent *e)
 
     m_states.initialContextObject = objectAt(e->pos(), e->modifiers());
     m_states.initial_t0 = m_t0;
+    m_states.before = m_project->curveState();
+    m_project->updateSnapGrid();
 
     if (m_states.initialContextObject != nullptr) {
         qDebug() << "Mouse pressed. Context: " << typeid(*m_states.initialContextObject).name();
+    }
+
+    // On the time axis, objectsNear() finds the segment above the click
+    m_scrubbing = e->button() == Qt::LeftButton && onTimeAxis(e->pos())
+            && (m_states.initialContextObject == nullptr
+                || dynamic_cast<const Segment_sV*>(m_states.initialContextObject) != nullptr);
+    if (m_scrubbing) {
+        emit playheadRequested(convertCanvasToTime(e->pos()).x());
+    }
+}
+
+bool Canvas::onTimeAxis(const QPoint &pos) const
+{
+    return pos.x() >= m_distLeft && pos.x() < width() - m_distRight
+            && pos.y() >= height()-1 - m_distBottom && pos.y() < height();
+}
+
+void Canvas::slotSetPlayhead(qreal outTime)
+{
+    if (outTime != m_playhead) {
+        m_playhead = outTime;
+        update();
     }
 }
 
@@ -622,7 +671,9 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
     m_states.prevMousePos = e->pos();
     m_states.prevModifiers = e->modifiers();
 
-    if (e->buttons().testFlag(Qt::LeftButton)) {
+    if (m_scrubbing && e->buttons().testFlag(Qt::LeftButton)) {
+        emit playheadRequested(convertCanvasToTime(e->pos()).x());
+    } else if (e->buttons().testFlag(Qt::LeftButton)) {
 
         Node_sV diff = convertCanvasToTime(e->pos()) - convertCanvasToTime(m_states.initialMousePos);
 #ifdef DEBUG_C
@@ -674,10 +725,7 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
                                 diff.setY(0);
                             }
                         }
-                        //qDebug() << "move selected";
-                        bool snap = (e->modifiers() & Qt::ShiftModifier);
-                        //TODO qDebug() << "is snap ? " << snap;
-                        m_nodes->moveSelected(diff,snap);
+                        m_nodes->moveSelected(diff, snapping(e->modifiers()), node);
                     }
                 }
                 m_states.nodesMoved = true;
@@ -696,10 +744,12 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
 
         } else if (m_mode == ToolMode_Move) {
             if (!m_states.moveAborted) {
-                m_nodes->shift(convertCanvasToTime(m_states.initialMousePos).x(), diff.x());
+                m_nodes->shift(convertCanvasToTime(m_states.initialMousePos).x(), diff.x(),
+                               snapping(e->modifiers()));
             }
             m_states.nodesMoved = true;
         }
+        emit curveViewChanged();
     }
 
     // Emit the source time at the mouse position
@@ -730,6 +780,10 @@ void Canvas::mouseMoveEvent(QMouseEvent *e)
 
 void Canvas::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_scrubbing) {
+        m_scrubbing = false;
+        return;
+    }
     if (m_states.initialButtons.testFlag(Qt::LeftButton)) {
         if (!m_states.moveAborted) {
             switch (m_mode) {
@@ -737,6 +791,11 @@ void Canvas::mouseReleaseEvent(QMouseEvent *event)
                 if (m_states.countsAsMove()) {
                     m_nodes->confirmMove();
                     qDebug() << "Move confirmed.";
+                    if (dynamic_cast<const NodeHandle_sV*>(m_states.initialContextObject) != nullptr) {
+                        commit(tr("Move handle"), m_states.before);
+                    } else {
+                        commit(tr("Move nodes"), m_states.before);
+                    }
                     emit nodesChanged();
                 } else {
                     if (m_states.initialMousePos.x() >= m_distLeft && m_states.initialMousePos.y() < this->height()-m_distBottom
@@ -745,14 +804,16 @@ void Canvas::mouseReleaseEvent(QMouseEvent *event)
                         // Try to select a node below the mouse. If there is none, add a point.
                         if (m_states.initialContextObject == nullptr || dynamic_cast<const Node_sV*>(m_states.initialContextObject) == nullptr) {
                             if (m_mode == ToolMode_Select) {
-                                // check snap to grid
-                                //qDebug()<< event->modifiers();
-                                bool snap = (event->modifiers() & Qt::ShiftModifier);
-                                //qDebug() << "snap to frame ? " << snap;
-                                
-                                Node_sV p = convertCanvasToTime(m_states.initialMousePos,snap);
-                                //qDebug() << "adding node";
+                                Node_sV p = convertCanvasToTime(m_states.initialMousePos);
+                                if (snapping(event->modifiers())) {
+                                    p = m_nodes->snapped(p);
+                                }
+                                if (m_settings.value("canvas/newSegmentsBezier", false).toBool()) {
+                                    p.setLeftCurveType(CurveType_Bezier);
+                                    p.setRightCurveType(CurveType_Bezier);
+                                }
                                 m_nodes->add(p);
+                                commit(tr("Add node"), m_states.before);
                                 emit nodesChanged();
                             } else {
                                 qDebug() << "Not adding node. Mode is " << m_mode;
@@ -771,10 +832,12 @@ void Canvas::mouseReleaseEvent(QMouseEvent *event)
             case ToolMode_Move:
                 m_nodes->confirmMove();
                 qDebug() << "Move confirmed.";
+                commit(tr("Move nodes"), m_states.before);
                 emit nodesChanged();
                 break;
             }
         }
+        emit curveViewChanged();
     } else if (m_states.initialButtons.testFlag(Qt::RightButton) || m_states.initialButtons.testFlag(Qt::MiddleButton)) {
         QList<NodeList_sV::PointerWithDistance> nearObjects = m_project->objectsNear(convertCanvasToTime(m_states.initialMousePos).toQPointF(),  delta(10));
         
@@ -794,7 +857,7 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
     m_states.contextmenuMouseTime = convertCanvasToTime(e->pos()).toQPointF();
 
     QMenu menu;
-    QMenu speedMenu(trUtf8("Segment replay &speed …"), &menu);
+    QMenu speedMenu(tr("Segment replay &speed …"), &menu);
 
     const CanvasObject_sV *obj = objectAt(e->pos(), m_states.prevModifiers);
 
@@ -840,10 +903,22 @@ void Canvas::contextMenuEvent(QContextMenuEvent *e)
         menu.addAction(m_aRenameTag);
         menu.addAction(m_aSetTagTime);
 
-    } else {
-        if (obj != NULL) {
-            qDebug() << "No context menu available for object of type " << typeid(*obj).name();
+    } else if (obj != NULL) {
+        qDebug() << "No context menu available for object of type " << typeid(*obj).name();
+        return;
+    }
+
+    // Optical flow at the source frame under the mouse (spec 005, 5b)
+    if (m_project != nullptr && m_project->frameSource()->framesCount() > 1 && m_states.contextmenuMouseTime.y() >= 0) {
+        const int frame = qMin(int(m_project->frameSource()->framesCount()) - 2,
+                               int(std::floor(m_states.contextmenuMouseTime.y() * m_project->frameSource()->fps()->fps())));
+        if (!menu.isEmpty()) {
+            menu.addSeparator();
         }
+        QAction *editFlow = menu.addAction(tr("Edit optical flow of source frames %1–%2 …").arg(frame).arg(frame + 1));
+        connect(editFlow, &QAction::triggered, this, [this, frame]() { emit signalEditFlow(frame); });
+    }
+    if (menu.isEmpty()) {
         return;
     }
     menu.exec(e->globalPos());
@@ -885,7 +960,7 @@ void Canvas::keyPressEvent(QKeyEvent *event)
                     diff = convertCanvasToTime(QPoint(-1,0))-convertCanvasToTime(QPoint(0,0));
                     break;
             }
-            //qDebug() << "moving of " << diff;
+            const CurveState_sV before = m_project->curveState();
             m_nodes->moveSelected(diff);
             //TODO: update other windows ?
             //TODO: confirm move ?
@@ -893,8 +968,9 @@ void Canvas::keyPressEvent(QKeyEvent *event)
             
              /*if (m_states.countsAsMove()) */{
                 m_nodes->confirmMove();
-                //qDebug() << "key Move confirmed.";
+                commit(tr("Move nodes"), before);
                 emit nodesChanged();
+                emit curveViewChanged();
                 
                 repaint();
             }                        
@@ -932,11 +1008,13 @@ void Canvas::keyPressEvent(QKeyEvent *event)
 
 void Canvas::wheelEvent(QWheelEvent *e)
 {
-    // Mouse wheel movement in degrees
-    int deg = e->delta()/8;
+    // Mouse wheel movement in degrees (dominant axis, like Qt 5's QWheelEvent::delta())
+    const QPoint angle = e->angleDelta();
+    const int wheelDelta = qAbs(angle.y()) >= qAbs(angle.x()) ? angle.y() : angle.x();
+    int deg = wheelDelta/8;
 
     if (e->modifiers().testFlag(Qt::ControlModifier)) {
-        zoom(deg > 0, e->pos());
+        zoom(deg > 0, e->position().toPoint());
     } else if (e->modifiers().testFlag(Qt::ShiftModifier)) {
         // Horizontal scrolling
         m_t0 -= Node_sV(SCROLL_FACTOR*convertDistanceToTime(QPoint(deg, 0)).x(),0);
@@ -1003,12 +1081,9 @@ const CanvasObject_sV* Canvas::objectAt(QPoint pos, Qt::KeyboardModifiers modifi
     QList<NodeList_sV::PointerWithDistance> nearObjects =
             m_project->objectsNear(convertCanvasToTime(pos).toQPointF(), convertDistanceToTime(QPoint(SELECT_RADIUS,0)).x());
 
-    if (modifiers.testFlag(Qt::ShiftModifier)) {
-        // Ignore nodes with Shift pressed
-        while (nearObjects.size() > 0 && dynamic_cast<const Node_sV*>(nearObjects.at(0).ptr) != NULL) {
-            nearObjects.removeFirst();
-        }
-    }
+    Q_UNUSED(modifiers);
+    // Shift no longer selects handles under nodes; handles have a visible length (see
+    // NodeList_sV::resetHandles()), and Shift disables snapping instead.
 
     if (nearObjects.size() > 0) {
         return nearObjects.at(0).ptr;
@@ -1021,7 +1096,7 @@ const CanvasObject_sV* Canvas::objectAt(QPoint pos, Qt::KeyboardModifiers modifi
 
 ////////// Conversion Time <--> Screen pixels
 
-Node_sV Canvas::convertCanvasToTime(const QPoint &p, bool snap) const
+Node_sV Canvas::convertCanvasToTime(const QPoint &p) const
 {
     Q_ASSERT(m_secResX > 0);
     Q_ASSERT(m_secResY > 0);
@@ -1031,10 +1106,6 @@ Node_sV Canvas::convertCanvasToTime(const QPoint &p, bool snap) const
                                                        height()-1 - m_distBottom - p.y()
                                                        ));
     QPointF tFinal = tDelta + m_t0.toQPointF();
-    //qDebug() << "convert: " << tFinal;
-    if (snap) {
-        tFinal.setX(int(tFinal.x()));
-    }
     return Node_sV(tFinal.x(), tFinal.y());
 }
 QPoint Canvas::convertTimeToCanvas(const Node_sV &p) const
@@ -1092,38 +1163,61 @@ void Canvas::slotAbort(Canvas::Abort abort)
         repaint();
         break;
     }
+    emit curveViewChanged();
 
 }
 
 void Canvas::slotAddTag()
 {
-    if (m_mouseWithinWidget) {
-        TagAddDialog dialog(m_project->preferences()->lastSelectedTagAxis(), this);
+    // Position: the mouse (shortcut), or the selected node or the view (menu)
+    const QPointF time = tagInsertTime();
+    TagAddDialog dialog(m_project->preferences()->lastSelectedTagAxis(), this);
 
-        if (dialog.exec() == QDialog::Accepted) {
-            Tag_sV tag = dialog.buildTag(convertCanvasToTime(m_states.prevMousePos).toQPointF());
-            m_project->preferences()->lastSelectedTagAxis() = tag.axis();
-
-            m_tags->push_back(tag);
-            qDebug() << "Tag added. Number is now: " << m_tags->size();
-            repaint();
-
-        } else {
-            qDebug() << "Tag dialog not accepted.";
+    if (dialog.exec() == QDialog::Accepted) {
+        Tag_sV tag = dialog.buildTag(time);
+        m_project->preferences()->lastSelectedTagAxis() = tag.axis();
+        if (snapping(Qt::NoModifier)) {
+            m_project->updateSnapGrid();
+            tag.setTime(tag.axis() == TagAxis_Source ? m_nodes->snapY(tag.time()) : m_nodes->snapX(tag.time()));
         }
+
+        const CurveState_sV before = m_project->curveState();
+        m_tags->push_back(tag);
+        commit(tr("Add tag"), before);
+        qDebug() << "Tag added. Number is now: " << m_tags->size();
+        repaint();
+
     } else {
-        qDebug() << "Mouse outside widget.";
+        qDebug() << "Tag dialog not accepted.";
     }
+}
+
+QPointF Canvas::tagInsertTime() const
+{
+    if (m_mouseWithinWidget && m_states.prevMousePos.x() >= m_distLeft
+            && m_states.prevMousePos.y() < height() - m_distBottom) {
+        return convertCanvasToTime(m_states.prevMousePos).toQPointF();
+    }
+    for (int i = 0; i < m_nodes->size(); i++) {
+        if (m_nodes->at(i).selected()) {
+            return m_nodes->at(i).toQPointF();
+        }
+    }
+    return convertCanvasToTime(QPoint((m_distLeft + width() - m_distRight) / 2,
+                                      (m_distTop + height() - m_distBottom) / 2)).toQPointF();
 }
 
 void Canvas::slotDeleteNodes()
 {
-    qDebug() << "Will delete";
+    const CurveState_sV before = m_project->curveState();
     uint nDel = m_nodes->deleteSelected();
     qDebug() << nDel << " deleted.";
     if (nDel > 0) {
+        m_states.reset();
+        commit(nDel == 1 ? tr("Delete node") : tr("Delete nodes"), before);
         repaint();
         emit nodesChanged();
+        emit curveViewChanged();
     }
 }
 
@@ -1142,6 +1236,8 @@ void Canvas::slotRunAction(QObject *o)
     TransferObject *to = (TransferObject*) o;
 
     qDebug() << "Desired action: " << toString(to->reason);
+    const CurveState_sV before = m_project->curveState();
+    QString undoText;
 
     if (dynamic_cast<Tag_sV*>(to->objectPointer) != nullptr) {
 
@@ -1155,6 +1251,7 @@ void Canvas::slotRunAction(QObject *o)
                 if (&m_tags->at(i) == tag) {
                     qDebug() << "Tag found, removing: " << m_tags->at(i).description();
                     m_tags->removeAt(i);
+                    undoText = tr("Delete tag");
                     break;
                 }
             }
@@ -1162,9 +1259,10 @@ void Canvas::slotRunAction(QObject *o)
         case TransferObject::ACTION_RENAME:
         {
             bool ok;
-            QString newName = QInputDialog::getText(this, tr("New tag name"), tr("Tag:"), QLineEdit::Normal, tag->description(), &ok, 0, Qt::ImhNone );
+            QString newName = QInputDialog::getText(this, tr("New tag name"), tr("Tag:"), QLineEdit::Normal, tag->description(), &ok, Qt::WindowFlags(), Qt::ImhNone );
             if (ok) {
                 tag->setDescription(newName);
+                undoText = tr("Rename tag");
             }
             break;
         }
@@ -1174,6 +1272,7 @@ void Canvas::slotRunAction(QObject *o)
             double d = QInputDialog::getDouble(this, tr("New tag time"), tr("Time:"), tag->time(), 0, 424242, 5, &ok);
             if (ok) {
                 tag->setTime(d);
+                undoText = tr("Move tag");
             }
             break;
         }
@@ -1191,6 +1290,9 @@ void Canvas::slotRunAction(QObject *o)
         switch (to->reason) {
         case TransferObject::ACTION_DELETE:
             m_nodes->deleteNode(m_nodes->indexOf(node));
+            m_states.reset();
+            undoText = tr("Delete node");
+            emit nodesChanged();
             break;
         default:
             qDebug() << "Unknown action on Node: " << toString(to->reason);
@@ -1199,25 +1301,30 @@ void Canvas::slotRunAction(QObject *o)
         }
     }
 
+    if (!undoText.isEmpty()) {
+        commit(undoText, before);
+    }
     repaint();
 }
 
 void Canvas::slotChangeCurveType(int curveType)
 {
-    qDebug() << "Changing curve type to " << toString((CurveType)curveType) << " at " << convertCanvasToTime(m_states.prevMousePos).x();
-    m_nodes->setCurveType(convertCanvasToTime(m_states.prevMousePos).x(), (CurveType) curveType);
+    qDebug() << "Changing curve type to " << toString((CurveType)curveType) << " at " << m_states.contextmenuMouseTime.x();
+    const CurveState_sV before = m_project->curveState();
+    m_nodes->setCurveType(m_states.contextmenuMouseTime.x(), (CurveType) curveType);
+    commit(tr("Change curve type"), before);
     emit nodesChanged();
+    repaint();
 }
 void Canvas::slotResetHandle(const QString &position)
 {
     if (dynamic_cast<const Node_sV*>(m_states.initialContextObject) != nullptr) {
-        auto *node = const_cast<Node_sV*>(dynamic_cast<const Node_sV*>(m_states.initialContextObject));
-        if (position == "left") {
-            node->setLeftNodeHandle(0, 0);
-        } else {
-            node->setRightNodeHandle(0, 0);
-        }
+        const int index = m_nodes->indexOf(dynamic_cast<const Node_sV*>(m_states.initialContextObject));
+        const CurveState_sV before = m_project->curveState();
+        m_nodes->resetHandle(index, position == "left");
+        commit(tr("Reset handle"), before);
         emit nodesChanged();
+        repaint();
     } else {
         qDebug() << "Object at mouse position is " << m_states.initialContextObject << ", cannot reset the handle.";
     }
@@ -1231,7 +1338,9 @@ void Canvas::setCurveSpeed(double speed)
     QString message;
     
     qDebug() << "Setting curve to " << speed << "x speed.";
-    int errcode = m_nodes->setSpeed(convertCanvasToTime(m_states.prevMousePos).x(), speed);
+    const CurveState_sV before = m_project->curveState();
+    int errcode = m_nodes->setSpeed(m_states.contextmenuMouseTime.x(), speed);
+    commit(tr("Set segment speed"), before);
     //TODO: should find a better way ... (try/catch ?)
     switch (errcode) {
         case -1:
@@ -1296,6 +1405,56 @@ void Canvas::slotSetShutterFunction()
         m_shutterFunctionDialog->show();
     }
 
+}
+
+void Canvas::slotCurveRestored()
+{
+    // Nodes and tags were replaced; pointers into the old lists are invalid
+    m_states.reset();
+    m_toDeleteNode.objectPointer = nullptr;
+    m_toSnapInNode.objectPointer = nullptr;
+    m_toDeleteTag.objectPointer = nullptr;
+    m_toRenameTag.objectPointer = nullptr;
+    m_toSetTagTime.objectPointer = nullptr;
+    emit nodesChanged();
+    emit curveViewChanged();
+    repaint();
+}
+
+bool Canvas::snapping(Qt::KeyboardModifiers modifiers) const
+{
+    return m_project->preferences()->snapToFrames() && !modifiers.testFlag(Qt::ShiftModifier);
+}
+
+void Canvas::commit(const QString &text, const CurveState_sV &before)
+{
+    m_project->pushCurveEdit(text, before);
+}
+
+void Canvas::drawDragSpeeds(QPainter &davinci, const Node_sV *node)
+{
+    const int index = m_nodes->indexOf(node);
+    if (index < 0) {
+        return;
+    }
+    const QPoint p = convertTimeToCanvas(*node);
+    const QFontMetrics metrics(davinci.font());
+    davinci.setPen(lineCol);
+    // Same format as the hover label, see CanvasTools::outputSpeedLabel()
+    if (index > 0) {
+        const QString text = tr("%1 %").arg(100*m_nodes->segmentSpeed(index-1), 0, 'f', 1);
+        const int w = metrics.horizontalAdvance(text);
+        davinci.fillRect(QRect(p.x() - NODE_RADIUS - 6 - w - 2, p.y() - metrics.height() - 4, w + 4, metrics.height()),
+                         QColor(0, 0, 0, 150));
+        davinci.drawText(QPoint(p.x() - NODE_RADIUS - 6 - w, p.y() - 8), text);
+    }
+    if (index+1 < m_nodes->size()) {
+        const QString text = tr("%1 %").arg(100*m_nodes->segmentSpeed(index), 0, 'f', 1);
+        const int w = metrics.horizontalAdvance(text);
+        davinci.fillRect(QRect(p.x() + NODE_RADIUS + 6 - 2, p.y() - metrics.height() - 4, w + 4, metrics.height()),
+                         QColor(0, 0, 0, 150));
+        davinci.drawText(QPoint(p.x() + NODE_RADIUS + 6, p.y() - 8), text);
+    }
 }
 
 QDebug operator <<(QDebug qd, const Canvas::ToolMode &mode)

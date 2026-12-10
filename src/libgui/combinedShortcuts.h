@@ -14,7 +14,7 @@ the Free Software Foundation, either version 3 of the License, or
 #include <QtCore/QList>
 #include <QtCore/QMap>
 #include <QtCore/QSignalMapper>
-#include <QtCore/QTime>
+#include <QtCore/QElapsedTimer>
 //#include <QtWidgets>
 
 class QShortcut;
@@ -54,7 +54,7 @@ private:
         QString desc;
     };
     struct TimedShortcut {
-        QTime start;
+        QElapsedTimer start;
         QString shortcut;
     };
 

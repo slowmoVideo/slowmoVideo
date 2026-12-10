@@ -8,10 +8,10 @@ the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 */
 
+#include <algorithm>
 #include "project_sV.h"
 #include "projectPreferences_sV.h"
 #include "emptyFrameSource_sV.h"
-#include "flowSourceV3D_sV.h"
 #include "flowSourceOpenCV_sV.h"
 #include "interpolator_sV.h"
 #include "motionBlur_sV.h"
@@ -19,22 +19,24 @@ the Free Software Foundation, either version 3 of the License, or
 #include "renderTask_sV.h"
 #include "shutterFunction_sV.h"
 #include "shutterFunctionList_sV.h"
-#include "../lib/shutter_sV.h"
-#include "../lib/interpolate_sV.h"
 #include "flowRW_sV.h"
 #include "flowField_sV.h"
+#include "cacheLocation_sV.h"
+#include "diskCache_sV.h"
+#include "videoFrameSource_sV.h"
+#include "imagesFrameSource_sV.h"
+#include "../media/mediaSource_sV.h"
 
-#if 1
-#include "work_flow.h"
-#endif
 
 #include <cmath>
 
 #include <QFile>
+#include <QUndoStack>
 #include <QSettings>
 #include <QThread>
 
-#include <QTemporaryDir>
+#include <QFileInfo>
+#include <QUuid>
 
 //#define DEBUG_P
 #ifdef DEBUG_P
@@ -46,74 +48,29 @@ the Free Software Foundation, either version 3 of the License, or
 
 Project_sV::Project_sV()
 {
-
-//TODO: scoping problem
-    m_projDir = getDirectoryName();
-
     init();
-
-    int tid;
-    for(tid=0;tid<4;tid++) {
-      worker[tid]=0;
-      thread[tid]=0;
-    }
-}
-
-Project_sV::Project_sV(QString projectDir) : m_projDir(projectDir)
-{
-    init();
-}
-
-QDir Project_sV::getDirectoryName()
-{
-    QDir dirName;
-
-    QTemporaryDir tempDir; // use default
-    if (tempDir.isValid())
-        dirName = QDir(tempDir.path());
-    else
-        dirName = QDir::temp();
-
-    return dirName;
 }
 
 void Project_sV::init()
 {
+    m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_cacheNextToProject = false;
+    m_oldCacheHandled = false;
     m_preferences = new ProjectPreferences_sV();
     m_frameSource = new EmptyFrameSource_sV(this);
-    m_flowSource = 0; // leak ? new FlowSourceV3D_sV(this);
+    m_flowSource = 0;
     m_motionBlur = new MotionBlur_sV(this);
     reloadFlowSource();
     m_tags = new QList<Tag_sV>();
     m_nodes = new NodeList_sV();
+    m_undoStack = new QUndoStack(this);
     m_shutterFunctions = new ShutterFunctionList_sV(m_nodes);
     m_renderTask = nullptr;
 
-    m_v3dFailCounter = 0;
-
-    /* better here ? */
-    int tid;
-    for(tid=0;tid<4;tid++) {
-      worker[tid]=0;
-      thread[tid]=0;
-    }
 }
 
 Project_sV::~Project_sV()
 {
-    int tid;
-    for(tid=0;tid<4;tid++) {
-      if (worker[tid]!=0) {
-            worker[tid]->abort();
-            thread[tid]->wait();
-
-            //qDebug()<<"Deleting thread and worker in Thread "<<this->QObject::thread()->currentThreadId();
-
-            delete worker[tid];
-            delete thread[tid];
-      }
-    }
-
     delete m_renderTask;
     delete m_preferences;
     delete m_frameSource;
@@ -124,49 +81,199 @@ Project_sV::~Project_sV()
     delete m_shutterFunctions;
 }
 
+CurveState_sV Project_sV::curveState() const
+{
+    // Deep copies: an implicitly shared copy would make the live lists detach on the next
+    // edit, and pointers to nodes or tags taken before (e.g. the node being dragged) would
+    // then point into the snapshot instead of the project.
+    CurveState_sV state;
+    state.nodes.reserve(m_nodes->size());
+    for (const Node_sV &node : m_nodes->nodes()) {
+        state.nodes.append(node);
+        state.nodes.last().select(node.selected()); // not copied by Node_sV
+    }
+    state.tags.reserve(m_tags->size());
+    for (const Tag_sV &tag : *m_tags) {
+        state.tags.append(tag);
+    }
+    return state;
+}
+
+void Project_sV::restoreCurveState(const CurveState_sV &state)
+{
+    m_nodes->setNodes(state.nodes);
+    *m_tags = state.tags;
+    emit curveRestored();
+}
+
+bool Project_sV::pushCurveEdit(const QString &text, const CurveState_sV &before)
+{
+    CurveState_sV after = curveState();
+    if (after.sameAs(before)) {
+        return false;
+    }
+    m_undoStack->push(new CurveEditCommand_sV(this, text, before, after));
+    emit curveEdited();
+    return true;
+}
+
+void Project_sV::updateSnapGrid()
+{
+    const Fps_sV *sourceFps = m_frameSource != nullptr ? m_frameSource->fps() : nullptr;
+    m_nodes->setSnapFps(m_preferences->renderFPS().fps(),
+                        sourceFps != nullptr ? sourceFps->fps() : 0);
+}
+
 void Project_sV::reloadFlowSource()
 {
-    if (m_flowSource != 0)
-        delete m_flowSource;
-
-    QSettings m_settings;
-    QString method = m_settings.value("preferences/flowMethod", "OpenCV-CPU").toString();
-    if ("V3D" == method) {
-        m_flowSource = new FlowSourceV3D_sV(this);
-    } else {
-        int algo = m_settings.value("preferences/preferredOpenCVAlgo", 0).toInt();
-        int dev_index = m_settings.value("preferences/oclDriver", -1).toInt();
-        if (method == "OpenCV-CPU") {
-            dev_index = -1;
-        }
-        m_flowSource = new FlowSourceOpenCV_sV(this, algo, dev_index);
-    }
+    delete m_flowSource;
+    m_flowSource = new FlowSourceOpenCV_sV(this);
 }
 
-void Project_sV::setupProjectDir()
+void Project_sV::updateCacheDirs()
 {
-    //qDebug() << "Project directory: " << m_projDir.absolutePath();
-
-    m_frameSource->slotUpdateProjectDir();
     m_flowSource->slotUpdateProjectDir();
-    m_motionBlur->slotUpdateProjectDir();
-}
-
-void Project_sV::setProjectDir(QString projectDir)
-{
-    m_projDir = projectDir;
-    // Create directory if necessary
-    qDebug() << "Project directory: " << m_projDir.absolutePath();
-    if (!m_projDir.exists()) {
-        m_projDir.mkpath(".");
-    }
-
-    setupProjectDir();
 }
 
 void Project_sV::setProjectFilename(QString filename)
 {
-    m_projectFilename = filename;
+    m_projectFilename = filename.isEmpty() ? filename : QFileInfo(filename).absoluteFilePath();
+    if (m_cacheNextToProject) {
+        updateCacheDirs();
+    }
+}
+
+void Project_sV::setProjectId(const QString &id)
+{
+    if (id.isEmpty() || id == m_projectId) {
+        return;
+    }
+    m_projectId = id;
+    updateCacheDirs();
+}
+
+bool Project_sV::setCacheNextToProject(bool nextToProject, bool moveCache)
+{
+    if (nextToProject == m_cacheNextToProject) {
+        return true;
+    }
+    const QDir oldDir = projectCacheDir();
+    m_cacheNextToProject = nextToProject;
+    const QDir newDir = projectCacheDir();
+    bool ok = true;
+    if (moveCache && oldDir.exists() && oldDir.absolutePath() != newDir.absolutePath()) {
+        ok = CacheLocation_sV::moveRecursively(oldDir.absolutePath(), newDir.absolutePath());
+        if (!ok) {
+            qWarning() << "Could not move the project cache from" << oldDir.absolutePath()
+                       << "to" << newDir.absolutePath();
+        }
+    }
+    updateCacheDirs();
+    return ok;
+}
+
+void Project_sV::locateProjectCache()
+{
+    const QDir configured = projectCacheDir();
+    const QDir other = CacheLocation_sV::projectDir(m_projectId, m_projectFilename, !m_cacheNextToProject);
+    if (!configured.exists() && other.exists() && configured.absolutePath() != other.absolutePath()) {
+        qDebug() << "Project cache found at" << other.absolutePath() << "instead of" << configured.absolutePath();
+        m_cacheNextToProject = !m_cacheNextToProject;
+        updateCacheDirs();
+    }
+}
+
+QDir Project_sV::projectCacheDir(const QString &subdir) const
+{
+    return CacheLocation_sV::projectDir(m_projectId, m_projectFilename, m_cacheNextToProject, subdir);
+}
+
+QDir Project_sV::sourceCacheDir(const QString &subdir) const
+{
+    return CacheLocation_sV::sourceDir(m_frameSource->fingerprint(), subdir);
+}
+
+void Project_sV::maintainCache() const
+{
+    const QString fingerprint = m_frameSource != nullptr ? m_frameSource->fingerprint() : QString();
+    DiskCache_sV::touch(projectCacheDir());
+    if (!fingerprint.isEmpty()) {
+        DiskCache_sV::touch(sourceCacheDir());
+    }
+    DiskCache_sV::enforceBudget(m_projectId, fingerprint);
+}
+
+bool Project_sV::becomeCopy(const QString &newFilename)
+{
+    const QDir oldDir = projectCacheDir();
+    m_projectFilename = QFileInfo(newFilename).absoluteFilePath();
+    m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QDir newDir = projectCacheDir();
+    bool ok = true;
+    if (oldDir.exists()) {
+        ok = CacheLocation_sV::copyRecursively(oldDir.absolutePath(), newDir.absolutePath());
+        if (!ok) {
+            qWarning() << "Could not copy the project cache from" << oldDir.absolutePath()
+                       << "to" << newDir.absolutePath();
+        }
+    }
+    updateCacheDirs();
+    return ok;
+}
+
+namespace {
+/// True if \c path is \c folder or inside it
+bool isInside(const QString &path, const QString &folder)
+{
+    if (path.isEmpty()) {
+        return false;
+    }
+    const QString p = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
+    return p == folder || p.startsWith(folder + "/");
+}
+}
+
+QStringList Project_sV::oldCacheFolders() const
+{
+    QStringList folders;
+    if (m_projectFilename.isEmpty()) {
+        return folders;
+    }
+    const QDir projectFolder = QFileInfo(m_projectFilename).absoluteDir();
+
+    // Files the user cares about; a folder holding one of them is not an old cache
+    QStringList keep;
+    if (const VideoFrameSource_sV *video = dynamic_cast<const VideoFrameSource_sV*>(m_frameSource)) {
+        keep << video->videoFile();
+    } else if (const ImagesFrameSource_sV *images = dynamic_cast<const ImagesFrameSource_sV*>(m_frameSource)) {
+        keep << images->inputFiles();
+    }
+    keep << m_preferences->videoFilename() << m_preferences->imagesOutputDir();
+    keep << projectCacheDir().absolutePath();
+
+    for (const QString &name : CacheLocation_sV::oldCacheFolderNames()) {
+        const QString folder = QDir::cleanPath(projectFolder.absoluteFilePath(name));
+        if (!QFileInfo(folder).isDir() || QFileInfo(folder).isSymLink()) {
+            continue;
+        }
+        bool used = false;
+        for (const QString &file : keep) {
+            used |= isInside(file, folder);
+        }
+        if (!used) {
+            folders << folder;
+        }
+    }
+    return folders;
+}
+
+bool Project_sV::deleteOldCacheFolders()
+{
+    bool ok = true;
+    for (const QString &folder : oldCacheFolders()) {
+        ok &= QDir(folder).removeRecursively();
+    }
+    return ok;
 }
 
 QString Project_sV::projectFilename() const {
@@ -201,27 +308,8 @@ void Project_sV::replaceRenderTask(RenderTask_sV *task)
 }
 
 
-const QDir Project_sV::getDirectory(const QString &name, bool createIfNotExists) const
+float Project_sV::clampedSourceTime(qreal outTime) const
 {
-    QDir dir(m_projDir.absolutePath() + "/" + name);
-    if (createIfNotExists && !dir.exists()) {
-        dir.mkpath(".");
-    }
-    return dir;
-}
-
-QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
-{
-    if (outTime < m_nodes->startTime() || outTime > m_nodes->endTime()) {
-#ifdef DEBUG_P
-        std::cout.precision(30);
-        std::cout << m_nodes->startTime() << " -- " << outTime << " -- " << m_nodes->endTime() << std::endl;
-        std::cout.flush();
-#endif
-        qDebug() << "Output time out of bounds";
-        Q_ASSERT(false);
-    }
-
     float sourceTime = m_nodes->sourceTime(outTime);
     if (sourceTime < 0) {
         sourceTime = 0;
@@ -229,13 +317,49 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
     if (sourceTime > m_frameSource->maxTime()) {
         sourceTime = m_frameSource->maxTime();
     }
+    return sourceTime;
+}
 
-    float sourceFrame = sourceTimeToFrame(sourceTime);
+float Project_sV::sourceFrameAt(qreal outTime) const
+{
+    if (m_nodes->size() < 2) {
+        return 0;
+    }
+    outTime = qBound(m_nodes->startTime(), outTime, m_nodes->endTime());
+    return sourceTimeToFrame(clampedSourceTime(outTime));
+}
+
+QList<qreal> Project_sV::outputTimes(qreal snappedStart, qreal end, const Fps_sV &fps)
+{
+    // As the frames were rendered one after the other before 6b
+    QList<qreal> times;
+    for (qreal t = snappedStart; t < end; t += 1/fps.fps()) {
+        times << t;
+    }
+    return times;
+}
+
+Project_sV::FramePlan Project_sV::planFrame(qreal outTime, const RenderPreferences_sV &prefs) const noexcept(false)
+{
+    if (outTime < m_nodes->startTime() || outTime > m_nodes->endTime()) {
+#ifdef DEBUG_P
+        std::cout.precision(30);
+        std::cout << m_nodes->startTime() << " -- " << outTime << " -- " << m_nodes->endTime() << std::endl;
+        std::cout.flush();
+#endif
+        throw Error_sV(tr("Output time %1 s is outside of the curve (%2 s to %3 s).")
+                       .arg(outTime).arg(m_nodes->startTime()).arg(m_nodes->endTime()));
+    }
+
+    const float sourceTime = clampedSourceTime(outTime);
+    const float sourceFrame = sourceTimeToFrame(sourceTime);
+    FramePlan plan;
+    plan.outTime = outTime;
+    plan.sourceFrame = sourceFrame;
 
     int leftIndex = m_nodes->find(outTime);
-    if (leftIndex < 0) {
-        qDebug() << "left node is not here!";
-        Q_ASSERT(false);
+    if (leftIndex < 0 || m_nodes->size() < 2) {
+        throw Error_sV(tr("Cannot render output time %1 s: the curve needs at least two nodes.").arg(outTime));
     }
     if (leftIndex == m_nodes->size()-1) {
         // outTime is at the very end of the node.
@@ -265,47 +389,61 @@ QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
                     );
         qDebug() << "Shutter value for output time " << outTime << " is " << shutter;
         if (shutter > 0) {
-            try {
-                return m_motionBlur->blur(sourceFrame, sourceFrame+shutter*prefs.fps().fps(),
-                                          replaySpeed,
-                                          prefs);
-            } catch (RangeTooSmallError_sV &err) {}
+            plan.blur = true;
+            plan.blurEnd = sourceFrame+shutter*prefs.fps().fps();
+            plan.blurFadesOut = shutterFunction->fadesOut();
+            plan.replaySpeed = replaySpeed;
         }
     }
-    return Interpolator_sV::interpolate(this, sourceFrame, prefs);
+    return plan;
 }
 
-FlowField_sV* Project_sV::requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false)
+QList<int> Project_sV::FramePlan::sourceFrames(int framesCount) const
 {
-    Q_ASSERT(leftFrame < m_frameSource->framesCount());
-    Q_ASSERT(rightFrame < m_frameSource->framesCount());
+    const float low = blur ? qMin(sourceFrame, blurEnd) : sourceFrame;
+    const float high = blur ? qMax(sourceFrame, blurEnd) : sourceFrame;
+    QList<int> frames;
+    for (int f = qMax(0, int(std::floor(low))); f <= qMin(framesCount - 1, int(std::ceil(high))); f++) {
+        frames << f;
+    }
+    return frames;
+}
+
+cv::Mat Project_sV::renderFrame(const FramePlan &plan, const RenderPreferences_sV &prefs) noexcept(false)
+{
+    if (plan.blur) {
+        try {
+            return m_motionBlur->blur(plan.sourceFrame, plan.blurEnd, plan.replaySpeed, prefs, plan.blurFadesOut);
+        } catch (RangeTooSmallError_sV &) {}
+    }
+    return Interpolator_sV::interpolate(this, plan.sourceFrame, prefs);
+}
+
+QImage Project_sV::render(qreal outTime, RenderPreferences_sV prefs)
+{
+    return toQImage(renderFrame(planFrame(outTime, prefs), prefs));
+}
+
+
+std::shared_ptr<const FlowField_sV> Project_sV::requestFlow(int leftFrame, int rightFrame, const FrameSize frameSize) noexcept(false)
+{
+    if (leftFrame < 0 || rightFrame < 0
+            || leftFrame >= m_frameSource->framesCount() || rightFrame >= m_frameSource->framesCount()) {
+        throw FlowBuildingError(tr("Cannot build optical flow from frame %1 to %2: the source has %3 frames.")
+                                .arg(leftFrame).arg(rightFrame).arg(m_frameSource->framesCount()));
+    }
     if (dynamic_cast<EmptyFrameSource_sV*>(m_frameSource) == nullptr) {
 
-        FlowSourceV3D_sV *v3d;
-        if ((v3d = dynamic_cast<FlowSourceV3D_sV*>(m_flowSource)) != nullptr) {
-            v3d->setLambda(m_preferences->flowV3DLambda());
-            try {
-                return m_flowSource->buildFlow(leftFrame, rightFrame, frameSize);
-            } catch (FlowBuildingError) {
-                m_v3dFailCounter++;
-                qDebug() << "Failed creating optical flow, falling back to OpenCV ...";
-                qDebug() << "Failed attempts so far: " << m_v3dFailCounter;
-                delete m_flowSource;
-                QSettings m_settings;
-                int algo = m_settings.value("preferences/preferredOpenCVAlgo", 0).toInt();
-                int dev_index = m_settings.value("preferences/oclDriver", -1).toInt();
-                QString method = m_settings.value("preferences/flowMethod", "OpenCV-CPU").toString();
-                if (method == "OpenCV-CPU") {
-                    dev_index = -1;
-                }
-                m_flowSource = new FlowSourceOpenCV_sV(this, algo, dev_index);
-                return m_flowSource->buildFlow(leftFrame, rightFrame, frameSize);
-            }
-        }
         return m_flowSource->buildFlow(leftFrame, rightFrame, frameSize);
     } else {
         throw FlowBuildingError(tr("Empty frame source; Cannot build flow."));
     }
+}
+
+void Project_sV::reportWarning(const QString &message)
+{
+    qWarning().noquote() << message;
+    emit signalWarning(message);
 }
 
 inline
@@ -446,66 +584,7 @@ QList<NodeList_sV::PointerWithDistance> Project_sV::objectsNear(QPointF pos, qre
         }
     }
 
-    qSort(list);
+    std::sort(list.begin(), list.end());
 
     return list;
 }
-
-/**
- *  start an optical flow on a thread
- *
- *  @param threadid  the thread on which to run our flow
- *  @param frameSize size of frame for calcul (small/orig)
- *  @param direction flow direction
- */
-void Project_sV::startFlow(int threadid,const FrameSize frameSize,int direction)
-{
-    thread[threadid] = new QThread();
-    worker[threadid] = new WorkerFlow();
-
-    // set on what to work ...
-    worker[threadid]->setFrameSize(frameSize);
-    worker[threadid]->setProject(this);
-    worker[threadid]->setDirection(direction);
-    worker[threadid]->setFlowSource(flowSource());
-
-    worker[threadid]->moveToThread(thread[threadid]);
-    //connect(worker, SIGNAL(valueChanged(QString)), ui->label, SLOT(setText(QString)));
-    connect(worker[threadid], SIGNAL(workFlowRequested()), thread[threadid], SLOT(start()));
-    connect(thread[threadid], SIGNAL(started()), worker[threadid], SLOT(doWorkFlow()));
-    connect(worker[threadid], SIGNAL(finished()), thread[threadid], SLOT(quit()), Qt::DirectConnection);
-
-    // let's start
-    thread[threadid]->wait(); // If the thread is not running, this will immediately return.
-
-    worker[threadid]->requestWork();
-}
-
-/**
- * prebuild the optical flow using threading
- */
-void Project_sV::buildCacheFlowSource()
-{
-
-    QSettings settings;
-    bool precalc = settings.value("preferences/precalcFlow", true).toBool();
-    if (precalc && (m_flowSource != nullptr)) {
-#if 0
-        qDebug() << "Creating cached FlowSources ";
-        Q_ASSERT(m_flowSource != nullptr);
-        // TODO: test/check better place ?
-        // we should do it for each size/each way
-        // use threading here
-
-        startFlow(0,FrameSize_Small,0);
-        startFlow(1,FrameSize_Small,1);
-        startFlow(2,FrameSize_Orig,0);
-        startFlow(3,FrameSize_Orig,1);
-#else
-        qDebug() << "cache flow source disable";
-#endif
-
-    }
-
-}
-

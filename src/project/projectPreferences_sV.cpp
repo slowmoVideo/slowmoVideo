@@ -1,3 +1,4 @@
+#include <QtCore/QStandardPaths>
 #include "projectPreferences_sV.h"
 #include <QtCore/QDir>
 #include <QDesktopServices>
@@ -7,20 +8,19 @@ ProjectPreferences_sV::ProjectPreferences_sV() :
     m_viewport_t0(0, 0),
     m_viewport_secRes(50, 50),
     m_canvas_xAxisFPS(24),
+    m_snapToFrames(true),
     m_renderSectionMode("full"),
     m_renderFrameSize(FrameSize_Orig),
-    m_renderInterpolationType(InterpolationType_TwowayNew),
-    m_motionblurType(MotionblurType_Convolving),
+    m_renderInterpolationType(InterpolationType_Fast),
+    m_motionblurType(MotionblurType_Stacking),
     m_renderFPS(24),
     m_imagesOutputDir(QDir::homePath()),
     m_imagesFilenamePattern("rendered-%1.jpg"),
-    m_flowV3DLambda(20.0)
+    m_imagesSkipExisting(false),
+    m_imagesSixteenBit(false),
+    m_vfrNoticeShown(false)
 {
-#ifdef USE_QTKIT
-    m_videoFilename = (QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)+"/rendered.mov");
-#else
     m_videoFilename = (QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)+"/rendered.mp4");
-#endif
 
 }
 
@@ -65,14 +65,15 @@ QString& ProjectPreferences_sV::renderEndTime() { return m_renderEndTime; }
 Fps_sV& ProjectPreferences_sV::renderFPS() { return m_renderFPS; }
 QString& ProjectPreferences_sV::renderTarget() { return m_renderTarget; }
 
+bool& ProjectPreferences_sV::snapToFrames() { return m_snapToFrames; }
+bool& ProjectPreferences_sV::imagesSkipExisting() { return m_imagesSkipExisting; }
+bool& ProjectPreferences_sV::imagesSixteenBit() { return m_imagesSixteenBit; }
+bool& ProjectPreferences_sV::vfrNoticeShown() { return m_vfrNoticeShown; }
 QString& ProjectPreferences_sV::imagesOutputDir() { return m_imagesOutputDir; }
 QString& ProjectPreferences_sV::imagesFilenamePattern() { return m_imagesFilenamePattern; }
 
-QString& ProjectPreferences_sV::videoFilename() { 
-qDebug() << "filename is : " << m_videoFilename;
-return m_videoFilename; }
+QString& ProjectPreferences_sV::videoFilename() { return m_videoFilename; }
 QString& ProjectPreferences_sV::videoCodec() { return m_vcodec; }
+QString& ProjectPreferences_sV::videoCodecOptions() { return m_vcodecOptions; }
 
-float& ProjectPreferences_sV::flowV3DLambda() { return m_flowV3DLambda; }
 
-bool& ProjectPreferences_sV::renderFormat() { return m_renderFormat;}
