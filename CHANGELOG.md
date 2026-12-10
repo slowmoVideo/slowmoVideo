@@ -157,6 +157,7 @@ Usability, batch 2 (spec 003):
 Fixes from the first host test (spec 007):
 
 * Fixed: `make appimage` failed in the unit tests (`libswresample.so.6` not found); the FFmpeg library path is now set before the tests run
+* Fixed: The AppImage could not write TIFF image sequences (its OpenCV was built without TIFF)
 * Fixed: Moving the mouse over the canvas no longer lags or blocks the window (#177). The monitors load their frames in a background thread, and only the newest frame under the mouse is loaded; the last 64 frames are kept in memory. Playback reads ahead in the same way
 * Changed: Preview videos have a keyframe in every frame and an index per segment, so any frame is shown within a few milliseconds; they are about 1.7 times as large. Existing previews are built again once (cache folder `proxy2`)
 * Fixed: "Preparing preview …" was small, showed no progress and stayed after the preview was ready. The monitors now show it at twice the font size with the progress in percent, and show the frame as soon as its part of the preview is ready, without moving the mouse; playback does the same

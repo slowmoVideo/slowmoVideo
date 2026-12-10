@@ -31,7 +31,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # OpenCV with the modules slowmoVideo uses (core, imgproc, imgcodecs, video; DIS optical flow is
 # in video, no opencv_contrib needed). imgcodecs reads what Qt reads (PNG, JPEG, BMP, PNM): image-sequence projects pass
-# the original files to cv::imread. TBB as parallel framework (pthreads was 3 % slower).
+# the original files to cv::imread. TIFF for 8/16-bit TIFF image sequences (spec 006, 6c), from
+# OpenCV's bundled libtiff, linked statically, so no further library has to be bundled.
+# TBB as parallel framework (pthreads was 3 % slower).
 ARG OPENCV_VERSION=4.14.0
 ARG OPENCV_SHA256=ee8fb9b30eb60850431b4656447080e3737b56e45719c92b67f245950609f86e
 RUN cd /tmp \
@@ -44,7 +46,7 @@ RUN cd /tmp \
         -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF \
         -DBUILD_DOCS=OFF -DBUILD_JAVA=OFF -DBUILD_opencv_python3=OFF -DOPENCV_GENERATE_PKGCONFIG=OFF \
         -DWITH_PNG=ON -DBUILD_PNG=OFF -DWITH_JPEG=ON -DBUILD_JPEG=OFF -DWITH_IMGCODEC_PXM=ON \
-        -DWITH_TIFF=OFF -DWITH_WEBP=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_OPENEXR=OFF \
+        -DWITH_TIFF=ON -DBUILD_TIFF=ON -DWITH_WEBP=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_OPENEXR=OFF \
         -DWITH_IMGCODEC_HDR=OFF -DWITH_IMGCODEC_SUNRASTER=OFF -DWITH_IMGCODEC_PFM=OFF \
         -DWITH_AVIF=OFF -DWITH_JPEGXL=OFF -DWITH_SPNG=OFF \
         -DWITH_GDAL=OFF -DWITH_GDCM=OFF -DWITH_FFMPEG=OFF -DWITH_GSTREAMER=OFF -DWITH_V4L=OFF \
