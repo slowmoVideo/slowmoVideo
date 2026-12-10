@@ -48,9 +48,15 @@ void FrameMonitor::slotSetPreviewProgress(int percent)
     updateMessage();
 }
 
+void FrameMonitor::slotSetHint(const QString &hint)
+{
+    m_hint = hint;
+    updateMessage();
+}
+
 void FrameMonitor::updateMessage()
 {
-    QString message;
+    QString message = m_hint;
     if (m_waiting) {
         message = m_progress < 0 ? tr("No preview available")
                                  : tr("Preparing preview … %1 %").arg(qBound(0, m_progress, 99));

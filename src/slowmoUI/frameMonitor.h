@@ -37,11 +37,14 @@ public slots:
     void slotShowNotReady();
     /// Progress of building the preview in percent; negative if it failed (spec 007, H3)
     void slotSetPreviewProgress(int percent);
+    /// Text shown instead of a frame, e.g. when no video is loaded; empty for none
+    void slotSetHint(const QString &hint);
 
 private:
     Ui::FrameMonitor *ui;
     bool m_waiting = false;
     int m_progress = 0;
+    QString m_hint;
     void updateMessage();
 };
 

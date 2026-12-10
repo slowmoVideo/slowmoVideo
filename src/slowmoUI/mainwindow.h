@@ -107,6 +107,8 @@ private:
     /// Loads the monitor frames off the UI thread (spec 007, H2); one per project, deleted before it
     PreviewLoader_sV *m_previewLoader = nullptr;
     void createPreviewLoader();
+    /// Monitors explain what to do when the project has no video
+    void updateMonitorHints();
 
     /// Timeline preview (spec 003 B14)
     Playback *m_playback;

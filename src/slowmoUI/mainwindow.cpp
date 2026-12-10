@@ -85,6 +85,7 @@ MainWindow::MainWindow(const QString& projectPath, QWidget *parent) :
     createDockWindows();
     createPreviewLoader();
     createPlayback();
+    updateMonitorHints();
 
     m_previewProgress = new QProgressBar(this);
     m_previewProgress->setMaximumWidth(200);
@@ -302,6 +303,14 @@ void MainWindow::createPreviewLoader()
         connect(m_project->frameSource(), &AbstractFrameSource_sV::signalPreviewProgress,
                 monitor, &FrameMonitor::slotSetPreviewProgress);
     }
+}
+
+void MainWindow::updateMonitorHints()
+{
+    const bool noVideo = m_project->frameSource()->frameSize().isEmpty();
+    const QString hint = noVideo ? tr("No video loaded.\nCreate a new project to get started.") : QString();
+    m_wInputMonitor->slotSetHint(hint);
+    m_wCurveMonitor->slotSetHint(hint);
 }
 
 void MainWindow::createPlayback()
@@ -549,6 +558,7 @@ void MainWindow::loadProject(Project_sV *project)
     // No frame of the previous project stays visible (F19)
     m_wInputMonitor->slotClear();
     m_wCurveMonitor->slotClear();
+    updateMonitorHints();
     m_wRenderPreview->load(m_project);
     m_wNodeDock->load(m_project);
     m_aSnapToFrames->setChecked(m_project->preferences()->snapToFrames());
@@ -838,6 +848,10 @@ void MainWindow::displayHelp(QPainter &davinci) const
             + tr("\nPlay/pause: Space   Play from the start: Shift+Space\n"
                  "Move the playhead: click below the curve");
 
+    // Own pen: the canvas may have left any colour set, e.g. the playhead's
+    davinci.save();
+    davinci.setPen(Qt::white);
+
     QRect content;
     const QPoint topLeft(10, 10);
     const QPoint padding(10, 10);
@@ -852,9 +866,13 @@ void MainWindow::displayHelp(QPainter &davinci) const
     // Really draw the text now
     content.translate(padding);
     davinci.drawText(content, Qt::AlignLeft, helpText, &content);
+    davinci.restore();
 }
 void MainWindow::slotForwardInputPosition(qreal frame)
 {
+    if (m_project->frameSource()->frameSize().isEmpty()) {
+        return; // no video: the monitors show a hint
+    }
     if (0 <= frame && frame < m_project->frameSource()->framesCount()) {
         m_previewLoader->request(PreviewLoader_sV::InputMonitor, qFloor(frame));
     }
@@ -863,6 +881,9 @@ void MainWindow::slotForwardCurveSrcPosition(qreal frame)
 {
     if (m_playback->isPlaying()) {
         return; // the curve monitor shows the playback
+    }
+    if (m_project->frameSource()->frameSize().isEmpty()) {
+        return; // no video: the monitors show a hint
     }
     if (0 <= frame && frame < m_project->frameSource()->framesCount()) {
         m_previewLoader->request(PreviewLoader_sV::CurveMonitor, qFloor(frame));
